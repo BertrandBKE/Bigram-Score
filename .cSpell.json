@@ -1,0 +1,11 @@
+{
+  "version": "0.2",
+  "language": "fr",
+  "words": [
+    "bigram", "Bigram", "Ko", "La", "We", "To", "Di", "Na", "Ré",
+    "Sbv", "midi", "laMidi", "beat", "endBeat", "noteEnd", "snap",
+    "gate", "audio", "playhead", "undo", "redo", "toggle", "preview",
+    "json", "svg", "web", "piano", "flow"
+  ],
+  "ignorePaths": ["assets/piano-samples.json"]
+}

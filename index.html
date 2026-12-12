@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bigram Score — éditeur</title>
+<link rel="stylesheet" href="styles.css?v=193">
+</head>
+<body>
+<header>
+  <h1>Bigram <span>Score</span></h1>
+</header>
+
+<div class="toolbar">
+  <button id="undo" type="button" title="Annuler (Ctrl+Z)">↶</button>
+  <button id="redo" type="button" title="Rétablir (Ctrl+Maj+Z)">↷</button>
+  <button id="export" type="button">Exporter JSON</button>
+  <span class="sep"></span>
+  <button id="play" class="primary" type="button">▶ Lecture</button>
+  <button id="subdiv" type="button" title="Afficher les subdivisions">⋮ Subdv</button>
+  <button id="note-end" type="button" title="Placer une fin de note (>) sur une ligne active">› Fin de note</button>
+  <button id="arc-tool" type="button" title="Déployer un arc de division par glisser">⌒ Arc</button>
+  <span id="arc-menu" class="arc-menu" hidden>
+    <label class="field">Division <select id="arc-division" aria-label="Division de l'arc"></select></label>
+    <span id="arc-orient" class="arc-orient" role="group" aria-label="Orientation de l'arc"></span>
+    <span id="arc-warning" class="arc-warning"></span>
+  </span>
+  <span class="sep"></span>
+  <button id="page-prev" type="button" title="Page précédente (PageUp)">↑</button>
+  <button id="page-next" type="button" title="Page suivante (PageDown)">↓</button>
+  <button id="zoom-out" type="button" title="Dézoomer">−</button>
+  <button id="zoom-level" type="button" title="Recadrer la page entière">100 %</button>
+  <button id="zoom-in" type="button" title="Zoomer">+</button>
+</div>
+
+<main>
+  <svg id="score" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Partition Bigram"></svg>
+</main>
+
+<footer id="status"></footer>
+<script type="module" src="src/main.js?v=193"></script>
+</body>
+</html>
