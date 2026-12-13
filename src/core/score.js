@@ -83,20 +83,15 @@ export function scoreSpec(score) {
 
 const roundBeat = value => Math.round((Number(value) || 0) * 1e6) / 1e6;
 
-// Conversion d'un beat absolu d'une page vers l'autre. On retire la barre de
-// la page source (32 ou 24 temps jouables) puis on réinsère le compte musical
-// dans la page cible. L'ordre des notes est conservé, pas leur colonne exacte.
+// Conversion d'un beat absolu d'une page vers l'autre. Depuis la v193, le beat
+// est un temps musical continu : la barre de fin de ligne est uniquement
+// visuelle et ne consomme aucun temps. Changer de format conserve donc le beat
+// tel quel ; seule la borne des 30 pages du format cible peut le réduire.
 export function convertLayoutBeat(beat, fromLayout, toLayout) {
   const from = typeof fromLayout === 'string' ? layoutSpec(fromLayout) : fromLayout;
   const to = typeof toLayout === 'string' ? layoutSpec(toLayout) : toLayout;
   if (from.id === to.id) return roundBeat(beat);
-  const b = Math.max(0, Number(beat) || 0);
-  const row = Math.floor(b / from.beatsPerLine);
-  const local = Math.min(Math.max(0, b - row * from.beatsPerLine), from.playablePerLine);
-  const musical = row * from.playablePerLine + local;
-  const outRow = Math.floor(musical / to.playablePerLine);
-  const outLocal = musical - outRow * to.playablePerLine;
-  return roundBeat(outRow * to.beatsPerLine + outLocal);
+  return roundBeat(clampFlowBeat(beat, flowCap(to)));
 }
 
 // Change la page d'un score en une seule opération. Les identifiants restent

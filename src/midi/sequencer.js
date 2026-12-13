@@ -1,5 +1,6 @@
-// Séquenceur : le score garde un beat ABSOLU (5 × 33 colonnes), mais la
-// lecture utilise un beat continu sans la colonne de barre (32 beats/ligne).
+// Séquenceur : le score garde un beat ABSOLU de temps musicaux continus
+// (32 par ligne en paysage). La colonne de barre est purement visuelle et ne
+// consomme aucun temps : lecture et écriture partagent donc le même beat.
 // Le tempo ne sert qu'à la conversion en secondes.
 //
 // Les notes sont programmées à l'avance sur l'horloge Web Audio, avec une
@@ -37,8 +38,8 @@ export function buildEvents(score, trackIds = null) {
       .filter(n => audible.has(n.trackId ?? 1))
       .sort((a, b) => a.beat - b.beat || a.midi - b.midi);
     return notes.map(note => {
-      // Le temps de lecture exclut la colonne de barre : une note au beat 33
-      // est attaquée quand la tête arrive au début de la ligne suivante.
+      // Le beat est déjà un temps jouable : une note au beat 32 est attaquée
+      // au début de la ligne suivante, sans décalage de colonne de barre.
       const start = playOf(score, note.beat);
       const duration = Math.max(0.25, playOf(score, noteEnd(score, note)) - start);
       return {
@@ -83,8 +84,8 @@ export function createSequencer({ score, audio, tempo = null,
   let stopBeat = stopBeatFor(score);
 
   // La carte de tempo est convertie dans le repère de lecture : les repères
-  // du score restent à leur beat absolu, mais la colonne de barre est retirée
-  // du temps écoulé, exactement comme pour les notes et la tête.
+  // du score restent à leur beat, et `playOf` est identitaire dans le modèle
+  // de temps continu (la colonne de barre n'ajoute aucun temps).
   function tempoMap() {
     const marks = new Map();
     const list = Array.isArray(score.tempos) && score.tempos.length
@@ -159,7 +160,7 @@ export function createSequencer({ score, audio, tempo = null,
   }
 
   // L'API publique reçoit un beat de score (celui de la tête) ; le cœur du
-  // séquenceur ne connaît que le beat de lecture, sans colonne de barre.
+  // séquenceur utilise le même beat, la colonne de barre n'ajoutant rien.
   function begin(fromBeat = 0) {
     beginPlay(playOf(score, fromBeat));
   }

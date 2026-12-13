@@ -9,7 +9,7 @@ import {
   splitBeat, systemOfBeat, timeOfBeat, beatOf, clampBeat, quantizeBeat,
   barBeats, subdivisionTimes, MEASURE, displayTime, measureNumber, subdivisionNumber,
   lastPlayableTime, resolveBeat, musicalCount, playBeatFor, scoreBeatAtPlay,
-  PAGE_BEATS, PAGE_STEP, FLOW_CAP, flowCap, pageOfBeat, pageOfY, pageY, localY,
+  PAGE_BEATS, PAGE_STEP, FLOW_CAP, PLAYABLE_BEATS, flowCap, pageOfBeat, pageOfY, pageY, localY,
   splitFlow, flowBeat, flowLimit, writeLimit, clampFlowBeat, systemBoundaryBeat, pageCountFor,
   systemBounds, systemNoteBounds, midiAt, pointToNote, nearestNote, nearestMidi, clampMidi, octaveName,
   octaveShiftAt, octaveShiftOf, REGISTER,
@@ -287,19 +287,19 @@ ok('JSON v10 inchangé après saut de page', (() => {
     && data.notes.some(n => n.beat >= 165 && n.trackId === 1);
 })(), serialize(flowScore).slice(0, 160));
 ok('pointToNote cible la page demandée',
-  pointToNote(noteX(2), noteY(69, 1, 69), 69, 2, false, 1).beat === 200,
+  pointToNote(noteX(2), noteY(69, 1, 69), 69, 2, false, 1).beat === 194,
   pointToNote(noteX(2), noteY(69, 1, 69), 69, 2, false, 1));
 ok('arc créé dans la page 2 garde son segment sur la page 2',
   (() => {
     const s = createScore(69);
-    const a = createArc(s, { startBeat: 196, endBeat: 200, division: 3 });
+    const a = createArc(s, { startBeat: 190, endBeat: 196, division: 3 });
     return a.segments.length === 2 && a.segments[0].page === 1
       && a.segments.at(-1).page === 1 && a.segments[0].system === 0
       && a.segments.at(-1).system === 1;
-  })(), createArc(createScore(69), { startBeat: 196, endBeat: 200 }).segments);
+  })(), createArc(createScore(69), { startBeat: 190, endBeat: 196 }).segments);
 
 const clickNote = pointToNote(noteX(3), noteY(75, 2, 69), 69, 2, false);
-ok('clic → Ko au beat 69 (système 2, temps 3)', clickNote && clickNote.midi === 75 && clickNote.beat === 69, clickNote);
+ok('clic → Ko au beat 67 (système 2, temps 3)', clickNote && clickNote.midi === 75 && clickNote.beat === 67, clickNote);
 const edgeClick = pointToNote(noteX(32.6), noteY(69, 0, 69), 69, 2, false);
 ok('clic jamais sur la barre ni après', edgeClick && near(edgeClick.beat, 31.5), edgeClick);
 ok('midiAt(1,6) = 75', midiAt(1, 6, 69) === 75, midiAt(1, 6));
@@ -318,17 +318,17 @@ ok('exemple La, La, Ré, Na', [a, b, r, n].map(x => x.midi % 12).join(',') === '
 ok('beats absolus', [a, b, r, n].map(x => x.beat).join(',') === '66,68,69,70', [a, b, r, n].map(x => x.beat));
 const edgeScore = createScore(69);
 const edgeAdded = addNote(edgeScore, 69, 32.5);
-ok('ajout sur/après la barre rabattu avant elle', near(edgeAdded.beat, 31.5) && edgeAdded.beat < 32, edgeAdded.beat);
+ok('ajout après la barre : le temps musical continue (32.5)', near(edgeAdded.beat, 32.5), edgeAdded.beat);
 const edgeImported = parse(JSON.stringify({ version: 4, laMidi: 69,
   measures: [{ beat: 0, beats: 4, subdivision: 2 }],
   notes: [{ id: 9, midi: 69, beat: 65 }] }));
-ok('import sur la barre rabattu avant elle', near(edgeImported.notes[0]?.beat, 64.5) && edgeImported.notes[0]?.beat < 65, edgeImported.notes[0]?.beat);
+ok('import legacy sur la barre : alias du début de ligne suivante', near(edgeImported.notes[0]?.beat, 64), edgeImported.notes[0]?.beat);
 moveNote(score, a.id, { midi: 75, beat: 38 });
 ok('déplacement absolu', score.notes[0].midi === 75 && score.notes[0].beat === 38 && splitBeat(38).system === 1, score.notes[0]);
 const jsonCopy = parse(serialize(score));
 ok('JSON v7 garde le beat', jsonCopy.notes[0]?.beat === 38 && jsonCopy.notes[0]?.midi === 75, jsonCopy.notes[0]);
 const oldFormat = parse(JSON.stringify({ version: 2, laMidi: 69, notes: [{ id: 1, midi: 69, time: 5, system: 1 }] }));
-ok('import v2 → beat 38', oldFormat.notes[0]?.beat === 38, oldFormat.notes[0]);
+ok('import v2 → beat 37', oldFormat.notes[0]?.beat === 37, oldFormat.notes[0]);
 const copy = cloneScore(score);
 removeNote(score, a.id);
 ok('clone indépendant', copy.notes.length === 4 && score.notes.length === 3, [copy.notes.length, score.notes.length]);
@@ -557,7 +557,7 @@ addNote(seq, 74, 67);
 addNote(seq, 73, 69);
 const events = buildEvents(seq);
 ok('événements triés par beat de lecture',
-  events.map(e => e.start).join(',') === '64,65,66,67', events.map(e => e.start));
+  events.map(e => e.start).join(',') === '66,67,68,69', events.map(e => e.start));
 ok('chaque note tient jusqu’à la suivante, toute hauteur',
   events.slice(0, 3).every(e => e.duration === 1 && e.end === e.start + 1)
   && near(events[3].duration, playBeatFor(FLOW_BEATS) - playBeatFor(69), 1e-6), events);
@@ -706,7 +706,7 @@ tailAudio.time = 0;
 
 const lineScore = createScore(69);
 addNote(lineScore, 69, 31.5);
-addNote(lineScore, 74, 33);
+addNote(lineScore, 74, 32);
 const lineEvents = buildEvents(lineScore);
 ok('notes de part et d’autre de la barre : attaques contiguës en lecture',
   lineEvents.length === 2
@@ -716,8 +716,8 @@ ok('notes de part et d’autre de la barre : attaques contiguës en lecture',
   && near(lineEvents[0].end, 32, 1e-9),
   lineEvents.map(e => ({ start: e.start, end: e.end })));
 ok('start de lecture converti pour la note au début de ligne suivante',
-  buildEvents(lineScore)[1].start === playBeatFor(33)
-  && scoreBeatAtPlay(buildEvents(lineScore)[1].start) === 33,
+  buildEvents(lineScore)[1].start === playBeatFor(32)
+  && scoreBeatAtPlay(buildEvents(lineScore)[1].start) === 32,
   buildEvents(lineScore)[1]);
 const lineAudio = {
   time: 0, ensure() {}, currentTime() { return this.time; }, latency() { return 0; },
@@ -1089,7 +1089,7 @@ ok('3/2 : barres continues, la ligne 2 est barrée après un temps',
     attends: barBeats(3, 0).length * GRID.systems,
     ligne2: [0, 1].map(t => thickAt(1, t)) });
 
-// Changement de mesure à la mesure 9 (début du 2e système, beat 33) : la barre
+// Changement de mesure à la mesure 9 (début du 2e système, beat 32) : la barre
 // doit tomber exactement sur la PP, pas un temps après.
 const m9Svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 m9Svg.setAttribute('width', String(VIEW.width));
@@ -1098,16 +1098,16 @@ document.body.appendChild(m9Svg);
 const m9Renderer = createRenderer(m9Svg);
 const m9Score = createScore(69);
 setMeasure(m9Score, 0, 4, 2);
-setMeasure(m9Score, 33, 3, 2); // mesure 9 = début du système 2
+setMeasure(m9Score, 32, 3, 2); // mesure 9 = début du système 2
 m9Renderer.render(m9Score);
 const m9Beats = [...m9Svg.querySelectorAll('#barlines .measure-number')]
   .map(t => ({ beat: Number(t.getAttribute('data-number-beat')), n: t.textContent }));
-ok('repère 3/2 à la mesure 9 : barre sur la PP (33), pas un temps après',
-  m9Beats.some(b => b.beat === 33 && b.n === '9')
-  && m9Beats.some(b => b.beat === 36 && b.n === '10')
-  && !m9Beats.some(b => b.beat === 34)
-  && m9Renderer.measureStartAt(33) === 33,
-  { at33: m9Beats.filter(b => b.beat >= 32 && b.beat <= 37), start33: m9Renderer.measureStartAt(33) });
+ok('repère 3/2 à la mesure 9 : barre sur la PP (32), pas un temps après',
+  m9Beats.some(b => b.beat === 32 && b.n === '9')
+  && m9Beats.some(b => b.beat === 35 && b.n === '10')
+  && !m9Beats.some(b => b.beat === 33)
+  && m9Renderer.measureStartAt(32) === 32,
+  { at33: m9Beats.filter(b => b.beat >= 31 && b.beat <= 37), start33: m9Renderer.measureStartAt(32) });
 
 // Un repère placé juste avant la fin de ligne ne doit pas recalculer la grille
 // sur le multiple absolu au saut de ligne : une mesure enjambe la colonne de
@@ -1126,10 +1126,10 @@ const m8Beats = [...m8Svg.querySelectorAll('#barlines .measure-number')]
 ok('repère 3/2 à la mesure 8 : la grille continue au saut de ligne (3 temps réels)',
   m8Beats.some(b => b.beat === 28 && b.n === '8')
   && m8Beats.some(b => b.beat === 31 && b.n === '9')
-  && m8Beats.some(b => b.beat === 35 && b.n === '10')
-  && !m8Beats.some(b => b.beat === 34)
-  && m8Renderer.measureNumberAt(34) === 9
-  && near(m8Renderer.measureStartAt(34), 31, 1e-9),
+  && m8Beats.some(b => b.beat === 34 && b.n === '10')
+  && !m8Beats.some(b => b.beat === 35)
+  && m8Renderer.measureNumberAt(34) === 10
+  && near(m8Renderer.measureStartAt(34), 34, 1e-9),
   { at28_36: m8Beats.filter(b => b.beat >= 28 && b.beat <= 36),
     at34: m8Renderer.measureNumberAt(34), start34: m8Renderer.measureStartAt(34) });
 // Option « № Mesure » : les chiffres suivent exactement measureNumber().
@@ -1206,9 +1206,9 @@ ok('titre 1-based au tout début : M=1 T=1 Sbv=1 système 1',
   svg.querySelector('#notes .note title').textContent);
 const contScore = createScore(69);
 setMeasure(contScore, 0, 3, 2);
-const contNote = addNote(contScore, 69, 33);
+const contNote = addNote(contScore, 69, 32);
 renderer.render(contScore, contNote.id);
-ok('titre continu en 3/2 au beat 33 : M=11 T=1 système 2',
+ok('titre continu en 3/2 au beat 32 : M=11 T=1 système 2',
   svg.querySelector('#notes .note title').textContent === 'La3 · M=11 · T=1 · Sbv=1 · système 2',
   svg.querySelector('#notes .note title').textContent);
 renderer.render(score, b.id);
@@ -1318,17 +1318,17 @@ ok('rendu et zone de prise partent de la même base',
   [numGlyph?.outerHTML, numHit?.outerHTML, numRect]);
 renderer.render(score, b.id);
 
-renderer.setPlayPosition({ beat: 66, top: SYSTEM_RED_YS[2], bottom: SYSTEM_RED_YS[3] });
+renderer.setPlayPosition({ beat: 64, top: SYSTEM_RED_YS[2], bottom: SYSTEM_RED_YS[3] });
 const playGroup = svg.querySelector('#playhead');
 const playLine = playGroup.querySelector('line');
 ok('ligne de lecture visible (style calculé)', getComputedStyle(playGroup).display !== 'none', getComputedStyle(playGroup).display);
-ok('beat 66 ⇒ x du temps 0', near(Number(playLine.getAttribute('x1')), noteX(0), 1e-3), playLine.getAttribute('x1'));
+ok('beat 64 ⇒ x du temps 0', near(Number(playLine.getAttribute('x1')), noteX(0), 1e-3), playLine.getAttribute('x1'));
 ok('ligne de lecture dans le système 2', near(Number(playLine.getAttribute('y1')), SYSTEM_RED_YS[2]) && near(Number(playLine.getAttribute('y2')), SYSTEM_RED_YS[3]), [playLine.getAttribute('y1'), playLine.getAttribute('y2')]);
-renderer.setPlayPosition({ beat: 33, top: SYSTEM_RED_YS[1], bottom: SYSTEM_RED_YS[2] });
-ok('beat 33 ⇒ nouveau système, temps 0', near(Number(playLine.getAttribute('x1')), noteX(0), 1e-3) && near(Number(playLine.getAttribute('y1')), SYSTEM_RED_YS[1]), [playLine.getAttribute('x1'), playLine.getAttribute('y1')]);
+renderer.setPlayPosition({ beat: 32, top: SYSTEM_RED_YS[1], bottom: SYSTEM_RED_YS[2] });
+ok('beat 32 ⇒ nouveau système, temps 0', near(Number(playLine.getAttribute('x1')), noteX(0), 1e-3) && near(Number(playLine.getAttribute('y1')), SYSTEM_RED_YS[1]), [playLine.getAttribute('x1'), playLine.getAttribute('y1')]);
 renderer.setPlayPosition(null);
 ok('setPlayPosition(null) masque explicitement', getComputedStyle(playGroup).display === 'none', getComputedStyle(playGroup).display);
-renderer.setCursor({ midi: 69, beat: 66, laMidi: 69 });
+renderer.setCursor({ midi: 69, beat: 64, laMidi: 69 });
 ok('curseur suit le beat absolu', near(Number(svg.querySelector('#cursor').getAttribute('transform').match(/translate\(([^,]+)/)[1]), noteX(0), 1e-3), svg.querySelector('#cursor').getAttribute('transform'));
 
 const cursorLineL = svg.querySelector('#cursor .cursor-line-left');
@@ -2939,10 +2939,10 @@ ok('deux moves successifs suivent le curseur sans cumul',
 setMeasure(phScore, 0, 4, 2);
 phStub.setBeat(5);
 const phVertical = (id, fromBeat, fromY, toBeat, toY, label) => {
-  const down = phClient(noteX(fromBeat % GRID.beats), fromY);
+  const down = phClient(noteX(fromBeat % PLAYABLE_BEATS), fromY);
   phStub.setBeat(fromBeat);
   phFire('pointerdown', down, id);
-  const end = phClient(noteX(toBeat % GRID.beats), toY);
+  const end = phClient(noteX(toBeat % PLAYABLE_BEATS), toY);
   phFire('pointermove', end, id);
   phFire('pointerup', end, id);
   return { beat: phStub.beat, y1: Number(phHit.getAttribute('y1')) };
@@ -3090,8 +3090,8 @@ const pgNoteY = Number(pgSvg2.querySelector('#notes .note').getAttribute('transf
   .match(/translate\([^,]+,([^)]+)\)/)?.[1]);
 ok('note de la page 2 dessinée avec le décalage de page',
   near(pgNoteY, noteY(69, 0, 69) + PAGE_STEP, 1e-3), pgNoteY);
-const pgArc2 = createArc(pgScore2, { startBeat: 163, endBeat: 167, division: 3 });
-addNote(pgScore2, 72, 163, 166);
+const pgArc2 = createArc(pgScore2, { startBeat: 158, endBeat: 163, division: 3 });
+addNote(pgScore2, 72, 158, 163);
 pgRenderer2.render(pgScore2);
 ok('arc à cheval segmenté sur les deux pages',
   pgArc2.segments.some(s => s.page === 0) && pgArc2.segments.some(s => s.page === 1)
@@ -3121,7 +3121,7 @@ const pgAudio2 = {
 const pgSeqScore = createScore(69);
 addNote(pgSeqScore, 69, 170);
 const pgSeq = createSequencer({ score: pgSeqScore, audio: pgAudio2, tempo: 120 });
-ok('séquenceur : arrêt après la page 1', pgSeq.stopBeat === 160, pgSeq.stopBeat);
+ok('séquenceur : arrêt après la note de la page 2', pgSeq.stopBeat === 171, pgSeq.stopBeat);
 pgSeq.toggle(170);
 pgAudio2.time = 5;
 ok('lecture au-delà de 159', near(pgSeq.playhead, 171, 1e-6), pgSeq.playhead);
@@ -3203,7 +3203,7 @@ pgSubRenderer.render(pgSubScore);
 const pgSubHit = pgSubSvg.querySelector(`#notes .note[data-id="${pgSubNote.id}"] .hit`);
 const pgSubDown = pageClient(pgSubSvg, noteX(31 + 2 / 3), noteY(69, 4, 69));
 pageFire(pgSubHit, 'pointerdown', pgSubDown, 932);
-const pgSubEnd = pageClient(pgSubSvg, noteX(32 + 2 / 3), noteY(69, 4, 69));
+const pgSubEnd = pageClient(pgSubSvg, noteX(32), noteY(69, 4, 69));
 pageFire(pgSubSvg, 'pointermove', pgSubEnd, 932);
 pageFire(pgSubSvg, 'pointerup', pgSubEnd, 932);
 ok('4/3 : un seul pas depuis la dernière subdivision passe en page 2',
@@ -3245,14 +3245,14 @@ ok('glisser la tête au-delà de 159 passe en page 2',
     systemBounds(0).top + PAGE_STEP, 1e-3),
   { beat: pgHead.beat, y1: pgHeadHit.getAttribute('y1') });
 pgHead.setBeat(160);
-const pgHeadDown2 = pageClient(pgHeadSvg, noteX(31), VIEW.height - 20);
+const pgHeadDown2 = pageClient(pgHeadSvg, noteX(0), 100 + PAGE_STEP);
 pageFire(pgHeadHit, 'pointerdown', pgHeadDown2, 932);
-const pgHeadLower = pageClient(pgHeadSvg, noteX(32), 100 + PAGE_STEP);
+const pgHeadLower = pageClient(pgHeadSvg, noteX(0), 200 + PAGE_STEP);
 pageFire(pgHeadSvg, 'pointermove', pgHeadLower, 932);
 pageFire(pgHeadSvg, 'pointerup', pgHeadLower, 932);
 ok('ligne suivante de la page 2 compte aussi +32 beats',
   pgHead.beat === 192 && near(Number(pgHeadHit.getAttribute('y1')),
-    systemBounds(0).top + PAGE_STEP, 1e-3),
+    systemBounds(1).top + PAGE_STEP, 1e-3),
   { beat: pgHead.beat, y1: pgHeadHit.getAttribute('y1') });
 
 // --- Navigation entre pages : boutons, raccourcis, suivi de la tête ------
@@ -3415,19 +3415,12 @@ ok('noteOn étiquette la voix avec la piste pour son bus de volume',
   trackedVoice?.trackId === 2, trackedVoice && { trackId: trackedVoice.trackId });
 engine.noteOff(69, null, trackedVoice);
 const mainSource = await fetch('./src/main.js?v=193').then(response => response.text());
-const v137Musical = (beat, spec) => {
-  const row = Math.floor(beat / spec.beatsPerLine);
-  const local = Math.min(Math.max(0, beat - row * spec.beatsPerLine),
-    spec.playablePerLine);
-  return row * spec.playablePerLine + local;
-};
 const v137BeatL = 57;
 const v137BeatP = convertLayoutBeat(v137BeatL, PIANO_SPEC, PIANO_PORTRAIT_SPEC);
-ok('v137 : la conversion garde la même position musicale (57 → 58)',
-  near(v137BeatP, 58, 1e-6)
-  && near(v137Musical(v137BeatL, PIANO_SPEC),
-    v137Musical(v137BeatP, PIANO_PORTRAIT_SPEC), 1e-6),
-  { paysage: v137BeatL, portrait: v137BeatP });
+const v137Back = convertLayoutBeat(v137BeatP, PIANO_PORTRAIT_SPEC, PIANO_SPEC);
+ok('v137 : la conversion conserve le beat musical (57 → 57)',
+  near(v137BeatP, 57, 1e-6) && near(v137Back, 57, 1e-6),
+  { paysage: v137BeatL, portrait: v137BeatP, retour: v137Back });
 ok('mixer principal relié au moteur audio pour les faders',
   /createMixer\(\{[^}]*\baudio,\s*onChange/.test(mainSource),
   mainSource.slice(mainSource.indexOf('createMixer({'),
@@ -4568,8 +4561,8 @@ ghostBusySvg.setAttribute('height', String(VIEW.height));
 const ghostBusyScore = createScore(69);
 setMeasure(ghostBusyScore, 0, 4, 4);
 const ghostBusyNote = addNote(ghostBusyScore, 69, 31.5);
-setEndBeat(ghostBusyScore, ghostBusyNote.id, 34);
-addNote(ghostBusyScore, 69, 33); // occupe le temps 0 du système suivant
+setEndBeat(ghostBusyScore, ghostBusyNote.id, 33);
+addNote(ghostBusyScore, 69, 32); // occupe le temps 0 du système suivant
 createRenderer(ghostBusySvg).render(ghostBusyScore);
 ok('pas de fantôme si une vraie note occupe déjà le temps 0',
   ghostBusySvg.querySelectorAll('#ghost-notes .ghost-note').length === 0,
@@ -4581,7 +4574,7 @@ ghostFirstSvg.setAttribute('height', String(VIEW.height));
 const ghostFirstScore = createScore(69);
 setMeasure(ghostFirstScore, 0, 4, 4);
 const ghostFirstNote = addNote(ghostFirstScore, 69, 31.5);
-setEndBeat(ghostFirstScore, ghostFirstNote.id, 33);
+setEndBeat(ghostFirstScore, ghostFirstNote.id, 32);
 createRenderer(ghostFirstSvg).render(ghostFirstScore);
 ok('aucun fantôme si le chevron est au premier temps du système suivant',
   ghostFirstSvg.querySelectorAll('#ghost-notes .ghost-note').length === 0,
@@ -4594,8 +4587,8 @@ const ghostMixScore = createScore(69);
 setMeasure(ghostMixScore, 0, 4, 4);
 const ghostMixFirst = addNote(ghostMixScore, 69, 31.5);
 const ghostMixLater = addNote(ghostMixScore, 72, 31.5);
-setEndBeat(ghostMixScore, ghostMixFirst.id, 33);
-setEndBeat(ghostMixScore, ghostMixLater.id, 34);
+setEndBeat(ghostMixScore, ghostMixFirst.id, 32);
+setEndBeat(ghostMixScore, ghostMixLater.id, 33);
 createRenderer(ghostMixSvg).render(ghostMixScore);
 const mixGhosts = [...ghostMixSvg.querySelectorAll('#ghost-notes .ghost-note')];
 ok('le filtre s’applique note par note dans un accord',
@@ -5724,13 +5717,13 @@ const portraitArc = createArc(portraitConvert, { startBeat: 53, endBeat: 56, div
 const portraitNoteId = portraitNote.id;
 const portraitArcId = portraitArc.id;
 convertScoreLayout(portraitConvert, 'portrait');
-ok('conversion paysage → portrait : ids conservés, beats par compte musical',
+ok('conversion paysage → portrait : ids conservés, beats inchangés',
   portraitConvert.layout === 'portrait' && portraitConvert.version === 10
   && portraitConvert.notes[0].id === portraitNoteId
-  && near(portraitConvert.notes[0].beat, 54, 1e-6)
+  && near(portraitConvert.notes[0].beat, 53, 1e-6)
   && portraitConvert.arcs[0].id === portraitArcId
-  && near(portraitConvert.arcs[0].startBeat, 54, 1e-6)
-  && near(portraitConvert.arcs[0].endBeat, 57, 1e-6),
+  && near(portraitConvert.arcs[0].startBeat, 53, 1e-6)
+  && near(portraitConvert.arcs[0].endBeat, 56, 1e-6),
   { note: portraitConvert.notes[0], arc: portraitConvert.arcs[0] });
 convertScoreLayout(portraitConvert, 'landscape');
 ok('retour paysage : les mêmes objets reprennent leurs beats',
@@ -5741,6 +5734,23 @@ ok('retour paysage : les mêmes objets reprennent leurs beats',
   && near(portraitConvert.arcs[0].startBeat, 53, 1e-6)
   && near(portraitConvert.arcs[0].endBeat, 56, 1e-6),
   { note: portraitConvert.notes[0], arc: portraitConvert.arcs[0] });
+// Non-régression du décalage signalé : la note juste avant la barre (31) et
+// la note sur la barre (32) gardent leur beat, donc la même mesure.
+{
+  const s = createScore(69);
+  addNote(s, 69, 31);
+  addNote(s, 69, 32);
+  const before = s.notes.map(n => n.beat);
+  convertScoreLayout(s, 'portrait');
+  const after = s.notes.map(n => n.beat);
+  convertScoreLayout(s, 'landscape');
+  const back = s.notes.map(n => n.beat);
+  ok('changement de format : 31 et 32 restent 31 et 32, mesure conservée',
+    before[0] === 31 && before[1] === 32
+    && near(after[0], 31, 1e-6) && near(after[1], 32, 1e-6)
+    && near(back[0], 31, 1e-6) && near(back[1], 32, 1e-6),
+    { before, after, back });
+}
 const portraitSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 portraitSvg.setAttribute('width', String(PORTRAIT_VIEW.width));
 portraitSvg.setAttribute('height', String(PORTRAIT_VIEW.height));
@@ -5748,7 +5758,7 @@ document.body.appendChild(portraitSvg);
 const portraitRenderer = createRenderer(portraitSvg);
 const portraitRenderScore = createScore(69);
 portraitRenderScore.layout = 'portrait';
-addNote(portraitRenderScore, 69, 198);
+addNote(portraitRenderScore, 69, 150);
 portraitRenderer.render(portraitRenderScore);
 const portraitNoteY = Number(portraitSvg.querySelector('#notes .note')
   ?.getAttribute('transform').match(/,([^)]+)\)/)[1]);
@@ -6112,7 +6122,7 @@ ok('frontière noire découpée à chaque changement de système',
   crossFirst.length === 1 && near(Number(crossFirst[0].getAttribute('x1')), noteX(30), 1e-3)
   && near(Number(crossFirst[0].getAttribute('x2')), noteX(32), 1e-3)
   && crossNext.length === 1 && near(Number(crossNext[0].getAttribute('x1')), noteX(0), 1e-3)
-  && near(Number(crossNext[0].getAttribute('x2')), noteX(7), 1e-3),
+  && near(Number(crossNext[0].getAttribute('x2')), noteX(8), 1e-3),
   { first: crossFirst.map(l => [l.getAttribute('x1'), l.getAttribute('x2')]),
     next: crossNext.map(l => [l.getAttribute('x1'), l.getAttribute('x2')]) });
 const portraitBoundaryScore = createScore(69);
@@ -6581,12 +6591,16 @@ ok('import complet : 430 notes, 19 chevrons seulement',
   && fixtureScore.notes.every(n => near(n.beat * 2, Math.round(n.beat * 2), 1e-6)),
   { count: fixtureScore.notes.length, chevrons: fixtureChevrons.length,
     stats: importedFixture.stats, last: fixtureScore.notes.at(-1) });
+const fixtureStacks = new Map();
+for (const n of fixtureScore.notes) fixtureStacks.set(n.beat, (fixtureStacks.get(n.beat) ?? 0) + 1);
 ok('aucune note empilée, y compris en fin de ligne',
-  new Set(fixtureScore.notes.map(n => n.beat)).size === 430
-  && fixtureScore.notes.every(n => n.beat % 33 < 32 - 1e-9),
-  fixtureScore.notes.filter(n => n.beat % 33 >= 32 - 1e-9).slice(0, 5));
-ok('la colonne réserve 32 devient le début de la ligne suivante',
-  [33, 33.5, 34].every(b => fixtureScore.notes.some(n => near(n.beat, b, 1e-6))),
+  fixtureStacks.size === 430
+  && fixtureScore.notes.every(n =>
+    splitFlow(n.beat, scoreSpec(fixtureScore)).time
+      < scoreSpec(fixtureScore).playablePerLine - 1e-9),
+  [...fixtureStacks.entries()].filter(([, v]) => v > 1).slice(0, 5));
+ok('le début de la ligne suivante (32) porte les attaques suivantes',
+  [32, 32.5, 33].every(b => fixtureScore.notes.some(n => near(n.beat, b, 1e-6))),
   fixtureScore.notes.filter(n => n.beat >= 31.5 && n.beat <= 34.5)
     .map(n => n.beat));
 const fixtureTimingErrors = importedFixture.midiNotes.flatMap((n, i) => {
@@ -6616,8 +6630,8 @@ const fixtureRoundtrip = parse(serialize(fixtureScore));
 const fixtureRoundtripLast = fixtureRoundtrip.notes.at(-1);
 ok('aller-retour JSON conserve les 430 notes importées',
   fixtureRoundtrip.notes.length === 430
-  && near(fixtureRoundtripLast.beat, 310.5, 1e-6)
-  && near(fixtureRoundtripLast.endBeat, 311, 1e-6),
+  && near(fixtureRoundtripLast.beat, 301.5, 1e-6)
+  && near(fixtureRoundtripLast.endBeat, 302, 1e-6),
   { count: fixtureRoundtrip.notes.length, last: fixtureRoundtripLast });
 const fixtureSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 fixtureSvg.setAttribute('width', String(VIEW.width));
@@ -6675,16 +6689,20 @@ if (FAST) {
       chevrons: cu2Score.notes.filter(n => Number.isFinite(n.endBeat)).length });
   ok('aucune note empilée ni sur la colonne réserve (Cuadritone 2)',
     new Set(cu2Score.notes.map(n => n.beat)).size === 631
-    && cu2Score.notes.every(n => n.beat % 33 < 32 - 1e-9),
-    cu2Score.notes.filter(n => n.beat % 33 >= 32 - 1e-9).slice(0, 5));
+    && cu2Score.notes.every(n =>
+      splitFlow(n.beat, scoreSpec(cu2Score)).time
+        < scoreSpec(cu2Score).playablePerLine - 1e-9),
+    cu2Score.notes.filter(n =>
+      splitFlow(n.beat, scoreSpec(cu2Score)).time
+        >= scoreSpec(cu2Score).playablePerLine - 1e-9).slice(0, 5));
   const cu2Last = cu2Score.notes.at(-1);
-  ok('dernière note Cuadritone 2 : 465,5 → 466',
-    near(cu2Last.beat, 465.5, 1e-9) && near(cu2Last.endBeat, 466, 1e-9), cu2Last);
+  ok('dernière note Cuadritone 2 : 451,5 → 452',
+    near(cu2Last.beat, 451.5, 1e-9) && near(cu2Last.endBeat, 452, 1e-9), cu2Last);
   const cu2Roundtrip = parse(serialize(cu2Score));
   ok('aller-retour JSON conserve les 631 notes importées',
     cu2Roundtrip.notes.length === 631
-    && near(cu2Roundtrip.notes.at(-1).beat, 465.5, 1e-6)
-    && near(cu2Roundtrip.notes.at(-1).endBeat, 466, 1e-6),
+    && near(cu2Roundtrip.notes.at(-1).beat, 451.5, 1e-6)
+    && near(cu2Roundtrip.notes.at(-1).endBeat, 452, 1e-6),
     { count: cu2Roundtrip.notes.length, last: cu2Roundtrip.notes.at(-1) });
 }
 
@@ -6750,16 +6768,20 @@ ok('aucun chevron plus court qu’une subdivision (Acuarela)',
   acScore.notes.filter(n => Number.isFinite(n.endBeat) && n.endBeat - n.beat < 1 / 4 - 1e-9)
     .map(n => ({ beat: n.beat, endBeat: n.endBeat, midi: n.midi })));
 ok('aucune note sur la colonne réserve (Acuarela)',
-  acScore.notes.every(n => n.beat % 33 < 32 - 1e-9),
-  acScore.notes.filter(n => n.beat % 33 >= 32 - 1e-9).slice(0, 5));
+  acScore.notes.every(n =>
+    splitFlow(n.beat, scoreSpec(acScore)).time
+      < scoreSpec(acScore).playablePerLine - 1e-9),
+  acScore.notes.filter(n =>
+    splitFlow(n.beat, scoreSpec(acScore)).time
+      >= scoreSpec(acScore).playablePerLine - 1e-9).slice(0, 5));
 const acLast = acScore.notes.at(-1);
-ok('dernière note Acuarela : 199 → 200',
-  near(acLast.beat, 199, 1e-9) && near(acLast.endBeat, 200, 1e-9), acLast);
+ok('dernière note Acuarela : 193 → 194',
+  near(acLast.beat, 193, 1e-9) && near(acLast.endBeat, 194, 1e-9), acLast);
 const acRoundtrip = parse(serialize(acScore));
 ok('aller-retour JSON conserve les 163 notes importées',
   acRoundtrip.notes.length === 163
-  && near(acRoundtrip.notes.at(-1).beat, 199, 1e-6)
-  && near(acRoundtrip.notes.at(-1).endBeat, 200, 1e-6),
+  && near(acRoundtrip.notes.at(-1).beat, 193, 1e-6)
+  && near(acRoundtrip.notes.at(-1).endBeat, 194, 1e-6),
   { count: acRoundtrip.notes.length, last: acRoundtrip.notes.at(-1) });
 
 // --- Exp Chain 1 : vrai multipiste, mesure 4/2 à 226 bpm -------------------
@@ -6817,10 +6839,14 @@ ok('six notes simultanées conservées sur les trois pistes',
   { beats: [...exStacks.entries()].filter(([, v]) => v === 6).slice(0, 4) });
 ok('grille 4/2 : attaques sur 0,5 et aucune sur la colonne réserve',
   exScore.notes.every(n => near(n.beat * 2, Math.round(n.beat * 2), 1e-6))
-  && exScore.notes.every(n => n.beat % 33 < 32 - 1e-9),
-  exScore.notes.filter(n => n.beat % 33 >= 32 - 1e-9).slice(0, 5));
+  && exScore.notes.every(n =>
+    splitFlow(n.beat, scoreSpec(exScore)).time
+      < scoreSpec(exScore).playablePerLine - 1e-9),
+  exScore.notes.filter(n =>
+    splitFlow(n.beat, scoreSpec(exScore)).time
+      >= scoreSpec(exScore).playablePerLine - 1e-9).slice(0, 5));
 const exLast = exScore.notes.at(-1);
-ok('dernière note Exp Chain 1 : 122,5', near(exLast.beat, 122.5, 1e-9), exLast);
+ok('dernière note Exp Chain 1 : 119,5', near(exLast.beat, 119.5, 1e-9), exLast);
 ok('routing audio : seize attaques en contrabajo',
   buildEvents(exScore).filter(e => e.sound === 'contrabajo').length === 16,
   buildEvents(exScore).filter(e => e.sound === 'contrabajo').length);
@@ -6846,7 +6872,7 @@ const exGeom = layoutInfo({ mode: 'score', visibleTracks: [1, 2, 3] }, exScore);
 ok('combinaison piano + contrabajo : 6 systèmes et échelle uniforme',
   exGeom.layout === 'coupled' && exGeom.systems === 6
   && exGeom.octaves.join(',') === '4,4,3,4,4,3'
-  && exGeom.beatsPerLine === 33 && exGeom.beatsPerPage === 66
+  && exGeom.beatsPerLine === 33 && exGeom.beatsPerPage === 64
   && exGeom.transform && near(exGeom.transform.scale, 15 / 22, 1e-9)
   && near((exGeom.transform.scale * GRID.beat) / (exGeom.transform.scale * STEP),
     GRID.beat / STEP, 1e-9),
@@ -6871,7 +6897,7 @@ const pianoGeom = layoutInfo({ mode: 'score', visibleTracks: [1] }, pianoOnly);
 ok('piano seul : 4 systèmes de 4 octaves, 33 colonnes, A4 sans compression',
   scoreSpec(pianoOnly) === PIANO_SPEC
   && pianoGeom.layoutId === 'piano' && pianoGeom.systems === 4
-  && pianoGeom.beatsPerLine === 33 && pianoGeom.beatsPerPage === 132
+  && pianoGeom.beatsPerLine === 33 && pianoGeom.beatsPerPage === 128
   && pianoGeom.transform === null
   && pianoGeom.octaves.join(',') === '4,4,4,4'
   && pianoGeom.registers.every(r => r === REGISTER_PIANO)
@@ -6919,7 +6945,7 @@ ok('piano seul en portrait : 6 systèmes de 4 octaves, 25 colonnes, même échel
   && PIANO_PORTRAIT_SYSTEMS === 6
   && pianoPortraitGeom.beatsPerLine === PORTRAIT_BEATS
   && pianoPortraitGeom.playablePerLine === PORTRAIT_BEATS - 1
-  && pianoPortraitGeom.beatsPerPage === PIANO_PORTRAIT_SYSTEMS * PORTRAIT_BEATS
+  && pianoPortraitGeom.beatsPerPage === PIANO_PORTRAIT_SYSTEMS * (PORTRAIT_BEATS - 1)
   && pianoPortraitGeom.octaves.join(',') === '4,4,4,4,4,4'
   && pianoPortraitGeom.registers.every(r => r === REGISTER_PIANO)
   && pianoPortraitGeom.transform
@@ -7543,13 +7569,13 @@ if (FAST) {
   const v135Arc = (start, end) => v135Score.arcs.find(a =>
     near(a.startBeat, start, 1e-6) && near(a.endBeat, end, 1e-6));
   const v135Arc5 = v135Arc(26, 27);
-  const v135Arc15 = v135Arc(88, 89);
+  const v135Arc15 = v135Arc(86, 87);
   ok('v135 : un seul arc de 4 par temps, mesure 5 et mesure 15',
     v135Score.arcs.filter(a => near(a.startBeat, 26, 1e-6)).length === 1
-    && v135Score.arcs.filter(a => near(a.startBeat, 88, 1e-6)).length === 1
+    && v135Score.arcs.filter(a => near(a.startBeat, 86, 1e-6)).length === 1
     && !!v135Arc5 && !!v135Arc15
     && !v135Arc(26, 26.5) && !v135Arc(26.5, 27)
-    && !v135Arc(88, 88.5) && !v135Arc(88.5, 89),
+    && !v135Arc(86, 86.5) && !v135Arc(86.5, 87),
     v135Score.arcs.filter(a => a.startBeat < 90)
       .map(a => `${a.startBeat}-${a.endBeat}/${a.division}`));
 
@@ -7559,7 +7585,7 @@ if (FAST) {
       v135Geom.laMidis?.[system] ?? v135Score.laMidi,
       v135Geom.systems, 0, v135Geom));
   const v135Ys5 = v135NoteYs(26, 27, 0);
-  const v135Ys15 = v135NoteYs(88, 89, 2);
+  const v135Ys15 = v135NoteYs(86, 87, 2);
   const v135Seg5 = v135Arc5?.segments[0];
   const v135Seg15 = v135Arc15?.segments[0];
   const v135Gap = ARC.numberGap + ARC.margin;
@@ -7704,16 +7730,16 @@ if (FAST) {
   const v136Spec = scoreSpec(v135Score);
   const v135Arc = (start, end) => v135Score.arcs.find(a =>
     near(a.startBeat, start, 1e-6) && near(a.endBeat, end, 1e-6));
-  const v136ArcP5 = v135Arc(27, 28);
-  const v136ArcMid = v135Arc(58, 59);
-  const v136ArcP15 = v135Arc(89, 90);
+  const v136ArcP5 = v135Arc(26, 27);
+  const v136ArcMid = v135Arc(56, 57);
+  const v136ArcP15 = v135Arc(86, 87);
   ok('v136 : portrait : 13 arcs conservés, beats convertis',
     v136WentPortrait === true
     && v135Score.layout === 'portrait' && v135Score.version === 10
     && v135Score.arcs.length === 13
     && v135Score.arcs.every(a => a.division === 4)
     && !!v136ArcP5 && !!v136ArcMid && !!v136ArcP15
-    && !v135Arc(26, 27) && !v135Arc(88, 89),
+    && !v135Arc(27, 28) && !v135Arc(89, 90),
     { layout: v135Score.layout, arcs: v135Score.arcs.map(a => a.startBeat) });
 
   ok('v136 : géométrie cible piano-portrait à 6 systèmes',
@@ -7766,7 +7792,7 @@ if (FAST) {
 
   const v136WentBack = convertScoreLayout(v135Score, 'landscape');
   const v136Back5 = v135Arc(26, 27);
-  const v136Back15 = v135Arc(88, 89);
+  const v136Back15 = v135Arc(86, 87);
   ok('v136 : retour paysage sans dérive ni doublon',
     v136WentBack === true && v135Score.layout === 'landscape'
     && v135Score.arcs.length === 13
@@ -7893,16 +7919,15 @@ if (FAST) {
   // Un SOE n'est justifié que par une note au-dessus de la ligne rouge haute
   // (Ko5 = 87 pour La = 69), et il englobe les notes successives qui la franchissent.
   const v140SourceNotes = notesFromSmf(parseSmf(v140Bytes)).notes.map(n => ({
-    beat: snapToSubdivision(v140Real,
-      n.beat + Math.floor(Math.max(0, n.beat) / 32), 1), midi: n.midi
+    beat: snapToSubdivision(v140Real, n.beat, 1), midi: n.midi
   }));
   const v140AboveRed = midi => midi > 87;
   const v140FirstCross = v140SourceNotes.find(n => v140AboveRed(n.midi)).beat;
   ok('v152 : aucun SOE avant le premier franchissement de la rouge haute',
-    near(v140FirstCross, 71, 1e-6)
+    near(v140FirstCross, 69, 1e-6)
     && v140Real.octaveSpans.every(s => s.startBeat >= v140FirstCross - 1e-6)
-    && near(v140Real.octaveSpans[0].startBeat, 71, 1e-6)
-    && near(v140Real.octaveSpans[0].endBeat, 72, 1e-6),
+    && near(v140Real.octaveSpans[0].startBeat, 69, 1e-6)
+    && near(v140Real.octaveSpans[0].endBeat, 70, 1e-6),
     { firstCross: v140FirstCross, firstSoe: {
       start: v140Real.octaveSpans[0].startBeat,
       end: v140Real.octaveSpans[0].endBeat } });
@@ -8193,7 +8218,8 @@ ok('v169 : texte lu, chargeur appelé, lecture arrêtée et vue recadrée',
   && v169Handler.includes('followNewPage = true'),
   v169Handler.slice(0, 200));
 ok('v169 : succès et erreur signalés dans le pied de page, sans confirm',
-  v169Handler.includes('status.textContent = `JSON importé : ${file.name}`')
+  v169Handler.includes('JSON importé : ${file.name}')
+  && v169Handler.includes('tronqué à 30 pages')
   && v169Handler.includes('status.textContent = `Import JSON impossible')
   && !v169Handler.includes('confirm'),
   v169Handler.slice(v169Handler.indexOf('updateStatus()')));

@@ -419,8 +419,9 @@ const IMPORT_BATCH = 500;
 const nextFrame = () => typeof requestAnimationFrame === 'function'
   ? new Promise(resolve => requestAnimationFrame(resolve)) : Promise.resolve();
 
-const projectWith = (playable, beat) =>
-  beat + Math.floor(Math.max(0, beat) / playable);
+// Les beats du score sont des temps musicaux continus (v193) : la colonne de
+// barre ne consomme aucun temps. Les positions MIDI s'importent telles quelles.
+const projectWith = (playable, beat) => Math.max(0, Number(beat) || 0);
 
 // Prépare l'import sans toucher aux notes : conducteur, pistes, plafond et
 // découpage. Les pistes sont créées avant le calcul du plafond, car le piano

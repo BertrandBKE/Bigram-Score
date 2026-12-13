@@ -1,6 +1,6 @@
 // Écriture SMF (v172) : convertit le score Bigram en fichier .mid type 1.
-// Le beat de lecture exclut la colonne de barre ; on l'écrit en ticks avec un
-// PPQ de 840, divisible par toutes les subdivisions (≤ 8) et divisions (≤ 7).
+// Le beat du score est déjà un temps musical continu ; on l'écrit en ticks
+// avec un PPQ de 840, divisible par toutes les subdivisions (≤ 8) et divisions (≤ 7).
 import { playBeatFor } from '../core/geometry.js?v=193';
 import { audibleTrackIds, scoreSpec, trackSound } from '../core/score.js?v=193';
 import { buildEvents } from './sequencer.js?v=193';

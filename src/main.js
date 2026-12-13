@@ -346,9 +346,9 @@ const editor = createEditor({
 sequencer = createSequencer({
   score, audio, tempo: tempoAt(score, 0),
   onPlayhead(beat, activeIds) {
-    // Le séquenceur travaille en beat de lecture : la colonne de barre ne
-    // consomme aucun temps. On revient au beat de score pour placer la tête,
-    // le statut et le zoom, sans plateau à la fin de ligne.
+    // Le séquenceur travaille sur le même beat de temps continu : la colonne
+    // de barre ne consomme aucun temps. On revient au beat de score pour
+    // placer la tête, le statut et le zoom, sans plateau à la fin de ligne.
     const shownBeat = beat == null ? displayedBeat
       : scoreBeatAtPlay(beat, viewGeom().beatsPerLine);
     if (beat != null) displayedBeat = shownBeat;
