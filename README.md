@@ -2,6 +2,10 @@
 
 Éditeur de partitions proportionnel + séquenceur MIDI fondé sur la notation Bigram (projection du clavier Iso).
 
+## Démo en ligne
+
+[Ouvrir l’éditeur Bigram Score](https://bertrandbke.github.io/Bigram-Score/) — aucun serveur local nécessaire. Un exemple MIDI se charge avec [`?demo=midi`](https://bertrandbke.github.io/Bigram-Score/?demo=midi).
+
 ## Lancer
 
 Les modules ES nécessitent un serveur HTTP :
