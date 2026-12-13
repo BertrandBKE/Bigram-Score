@@ -5751,6 +5751,21 @@ ok('retour paysage : les mêmes objets reprennent leurs beats',
     && near(back[0], 31, 1e-6) && near(back[1], 32, 1e-6),
     { before, after, back });
 }
+// Invariant v193 : la barre de fin de ligne est purement visuelle. Aucun
+// helper de conversion ou de lecture ne doit lui consacrer un temps, sinon le
+// modèle 33/25 revient et décale les notes à chaque changement de format.
+{
+  const beats = [0, 1, 31, 31.5, 32, 33, 63, 64, 159];
+  const toPortrait = beats.map(b => convertLayoutBeat(b, 'landscape', 'portrait'));
+  const backToLandscape = toPortrait.map(b => convertLayoutBeat(b, 'portrait', 'landscape'));
+  ok('invariant : la barre de fin de ligne ne consomme aucun temps',
+    toPortrait.every((b, i) => near(b, beats[i], 1e-6))
+    && backToLandscape.every((b, i) => near(b, beats[i], 1e-6))
+    && near(playBeatFor(32), 32, 1e-9)
+    && near(scoreBeatAtPlay(32), 32, 1e-9),
+    { beats, toPortrait, back: backToLandscape,
+      play32: playBeatFor(32), score32: scoreBeatAtPlay(32) });
+}
 const portraitSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 portraitSvg.setAttribute('width', String(PORTRAIT_VIEW.width));
 portraitSvg.setAttribute('height', String(PORTRAIT_VIEW.height));

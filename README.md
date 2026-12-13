@@ -21,6 +21,15 @@ Le fichier `.cSpell.json` règle Code Spell Checker sur le français et ajoute l
 
 ## Conventions retenues
 
+> **Invariant v193 — la barre de fin de ligne ne consomme aucun temps.**
+> Un beat est un temps musical continu : paysage `32` temps par ligne, portrait `24`.
+> La 33e (ou 25e) colonne est un repère visuel pur, dessiné seulement au rendu.
+> Corollaires à ne pas casser : `convertLayoutBeat()` est une identité (seule la borne
+> `flowCap` du format cible s’applique) ; l’import MIDI et l’écriture SMF ne décalent
+> rien ; le séquenceur joue le beat tel quel. L’ancien modèle `33/25`, où la barre
+> comptait comme un temps, est **abandonné** : le réintroduire décale toutes les notes
+> à chaque changement de format.
+
 - Une octave = **33,675 unités SVG** ; un temps = **22,4505 unités**.
 - La page comprend **5 systèmes de 3 octaves**, qui représentent **tous le même registre** (comme une portée normale) : avec `laMidi = 69`, chaque système couvre MIDI `51…87`, ses deux lignes rouges sont `Ko5` (haut, MIDI 87) et `Ko2` (bas, MIDI 51). Les aigus vont vers le haut, les graves vers le bas.
 - Le temps est **absolu** : une page paysage compte `5 × 32 = 160` temps jouables (portrait `8 × 24 = 192`, piano `4 × 32 = 128`, piano portrait `6 × 24 = 144`, vue couplée `3 × 32 = 96`). Une note stocke son beat (`0…159` sur la page paysage) ; le système et le temps local s’en déduisent par `splitFlow` : `système = floor(beat / 32)`, `temps = beat − système × 32`. La 33e colonne n’est qu’un repère visuel : elle ne consomme aucun temps.
