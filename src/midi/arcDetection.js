@@ -3,8 +3,8 @@
 // que si une division 2…7 explique EXACTEMENT toutes les attaques de la
 // fenêtre. Les écarts de type « live » seront traités ensuite avec tolérance.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=195';
-import { measureAt } from '../core/score.js?v=195';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=196';
+import { measureAt } from '../core/score.js?v=196';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram

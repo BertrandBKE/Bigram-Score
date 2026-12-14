@@ -6,11 +6,11 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=195';
+} from '../core/geometry.js?v=196';
 
-import { SYMBOLS } from './symbols.js?v=195';
-import { measureAt, tempoAt, scorePageCount, scoreSpec } from '../core/score.js?v=195';
-import { arcMarkup } from './arcglyphs.js?v=195';
+import { SYMBOLS } from './symbols.js?v=196';
+import { measureAt, tempoAt, scorePageCount, scoreSpec } from '../core/score.js?v=196';
+import { arcMarkup } from './arcglyphs.js?v=196';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -515,7 +515,8 @@ function measureMarkup(measure, tempo = 120, beat = 0, tempoBeat = beat,
 
 // Le repère initial reste à sa place historique, en haut de la page. Les
 // changements tombant plus loin sont dessinés juste au-dessus de leur système,
-// à leur beat exact — y compris entre deux colonnes.
+// à leur beat exact — y compris entre deux colonnes. Mesure et tempo sont
+// indépendants : un changement de mesure n'affiche pas de BPM, et l'inverse.
 function measureMarkupForPage(score, page, geom, selected = new Set()) {
   const spec = specOf(geom);
   const redYs = systemRedYs(geom.systems, spec, geom);
@@ -529,10 +530,12 @@ function measureMarkupForPage(score, page, geom, selected = new Set()) {
   );
   const extras = new Map();
   for (const mark of score.measures ?? []) {
-    if (mark.beat > MARK_EPS) extras.set(mark.beat, 'all');
+    if (mark.beat > MARK_EPS) extras.set(mark.beat, 'measure');
   }
   for (const mark of score.tempos ?? []) {
-    if (mark.beat > MARK_EPS && !extras.has(mark.beat)) extras.set(mark.beat, 'tempo');
+    if (mark.beat > MARK_EPS) {
+      extras.set(mark.beat, extras.has(mark.beat) ? 'all' : 'tempo');
+    }
   }
   for (const [beat, role] of [...extras].sort((a, b) => a[0] - b[0])) {
     const at = splitFlow(beat, spec);
