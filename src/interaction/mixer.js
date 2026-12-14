@@ -1,8 +1,8 @@
 import {
   addTrack, validTrackId, trackLaMidi, reflowTrackRegister
-} from '../core/score.js?v=193';
-import { layoutInfo } from '../core/geometry.js?v=193';
-import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=193';
+} from '../core/score.js?v=195';
+import { layoutInfo } from '../core/geometry.js?v=195';
+import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=195';
 
 // Mixer flottant : une seule grille, une seule tête. Il ne possède aucun son
 // et ne duplique aucun calque ; il pilote seulement les pistes visibles, la
@@ -58,10 +58,18 @@ export function createMixer({ svg, score, editor, sequencer, audio = null, onCha
     const ids = allIds();
     visibleIds = ids.filter(id => visibleIds.includes(id));
     if (!visibleIds.length) visibleIds = ids.length ? [ids[0]] : [];
-    if (!visibleIds.includes(activeId()) && ids.includes(activeId())) visibleIds.push(activeId());
-    visibleIds.sort((a, b) => a - b);
+    // La piste active peut être masquée. En mode Partie, on retombe sur une
+    // piste visible plutôt que de forcer la réapparition de la piste active.
     if (mode === 'score') visibleIds = [...ids];
-    if (mode === 'part') visibleIds = [activeId()];
+    if (mode === 'part') {
+      const active = activeId();
+      visibleIds = [visibleIds.includes(active) ? active : (visibleIds[0] ?? active)];
+    }
+    // Si la piste active est masquée, l'édition bascule sur une piste visible.
+    if (!visibleIds.includes(activeId()) && visibleIds.length) {
+      score.activeTrackId = visibleIds[0];
+    }
+    visibleIds.sort((a, b) => a - b);
   }
 
   function notify(reason) {
@@ -122,6 +130,9 @@ export function createMixer({ svg, score, editor, sequencer, audio = null, onCha
           })
           .map(t => t.id);
         visibleIds = checked.length ? checked : [track.id];
+        // Une piste masquée ne peut pas rester active : on transfère l'activité
+        // à la première piste encore visible avant le recalcul de la vue.
+        if (!visibleIds.includes(activeId())) score.activeTrackId = visibleIds[0];
         mode = 'group';
         commit('visibility');
       });

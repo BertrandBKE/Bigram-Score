@@ -86,6 +86,22 @@ export function blancFor(systems = GRID.systems, spec = null, geom = null) {
   return BLANC;
 }
 
+// Ordonnée réelle de la ligne rouge d'un système (index 0-based). Utilise les
+// frontières calculées quand elles existent (lignes de hauteurs mixtes, ex.
+// piano 4 octaves + guitare 3), sinon retombe sur les lignes de référence.
+export function systemTopY(system, spec = null, geom = null) {
+  const idx = Math.max(0, Math.floor(Number(system) || 0));
+  const ys = systemRedYs(Math.max(idx + 1, GRID.systems), spec, geom);
+  return ys[Math.min(idx, ys.length - 1)] ?? (GRID.redY0 + idx * GRID.systemHeight);
+}
+
+// Décalage vertical réel entre deux systèmes (possiblement dans deux géométries
+// différentes : flux source → vue couplée cible). C'est la seule source de vérité
+// pour translater un arc sans le déformer.
+export function systemShiftY(fromSystem, toSystem, fromSpec = null, toSpec = null, toGeom = null) {
+  return systemTopY(toSystem, toSpec, toGeom) - systemTopY(fromSystem, fromSpec, null);
+}
+
 export const OCTAVE = GRID.systemHeight / GRID.octavesPerSystem;
 export const STEP = OCTAVE / 12;
 export const LAST_LINE = GRID.systems * GRID.octavesPerSystem - 1; // 14

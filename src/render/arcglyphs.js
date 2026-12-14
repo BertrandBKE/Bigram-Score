@@ -3,10 +3,10 @@
 // l'arc suit la largeur : les points de division gardent leur hauteur et leur
 // épaisseur d'origine, quelle que soit l'extension (aucune distorsion).
 
-import { ARC, arcSegments, arcDivisionPoints, isAbove } from '../core/arcs.js?v=193';
+import { ARC, arcSegments, arcDivisionPoints, isAbove } from '../core/arcs.js?v=195';
 import {
-  GRID, PAGE_STEP, noteX, splitFlow, layoutSpec, systemRedYs
-} from '../core/geometry.js?v=193';
+  GRID, PAGE_STEP, noteX, splitFlow, layoutSpec, systemRedYs, systemShiftY
+} from '../core/geometry.js?v=195';
 
 const fmt = v => Number(v).toFixed(4);
 
@@ -152,11 +152,12 @@ export function arcSegmentMarkup(arc, seg, index, options = {}) {
   let shiftX = 0;
   let shiftY = (seg.page ?? 0) * pageStep;
   if (typeof project === 'function') {
-    const from = splitFlow(seg.startBeat, spec ?? undefined);
+    const spec0 = spec ?? undefined;
+    const from = splitFlow(seg.startBeat, spec0);
     const to = project(seg.startBeat, arc.trackId);
     shiftX += noteX(to.time) - noteX(from.time);
     shiftY += (to.page - from.page) * pageStep
-      + (to.system - from.system) * GRID.systemHeight;
+      + systemShiftY(from.system, to.system, spec0, geom?.spec ?? spec0, geom);
   }
   const transform = (shiftX || shiftY)
     ? ` transform="translate(${fmt(shiftX)},${fmt(shiftY)})"` : '';

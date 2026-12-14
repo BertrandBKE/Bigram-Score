@@ -4,8 +4,9 @@ import {
   noteX, noteY, splitFlow, splitCoupled, coupledBeat, coupledPageOfBeat,
   coupledWriteLimit, coupledResolveBeat, layoutInfo,
   trackIdAtSystem, flowBeat,
-  systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt
-} from '../core/geometry.js?v=193';
+  systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
+  systemShiftY
+} from '../core/geometry.js?v=195';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -13,15 +14,15 @@ import {
   octaveShiftAtBeat, ensureOctaveSpan, syncOctaveSpans, removeOctaveSpan,
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark
-} from '../core/score.js?v=193';
+} from '../core/score.js?v=195';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=193';
+} from '../core/arcs.js?v=195';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=193';
+} from '../render/arcglyphs.js?v=195';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -506,12 +507,13 @@ export function createEditor({
     const step = flowPageStep(g);
     const baseY = (seg.page ?? 0) * step;
     if (g.layout !== 'coupled') return { x: 0, y: baseY };
-    const from = splitFlow(seg.startBeat, specOf(g));
+    const spec = specOf(g);
+    const from = splitFlow(seg.startBeat, spec);
     const to = project(seg.startBeat, arc.trackId ?? activeTrack());
     return {
       x: noteX(to.time) - noteX(from.time),
       y: baseY + (to.page - from.page) * step
-        + (to.system - from.system) * GRID.systemHeight
+        + systemShiftY(from.system, to.system, spec, g.spec, g)
     };
   }
 
@@ -863,7 +865,7 @@ export function createEditor({
       // L'arc garde sa place RELATIVE dans son système : on décale toute sa
       // hauteur quand il est collé dans un autre système ou une autre page.
       const systemShift = (destAt.page - sourceAt.page) * flowPageStep()
-        + (destAt.system - sourceAt.system) * GRID.systemHeight;
+        + systemShiftY(sourceAt.system, destAt.system, spec, spec, geometry());
       const arc = createArc(score, {
         startBeat, endBeat,
         division: item.division,
@@ -1425,21 +1427,26 @@ export function createEditor({
     // Outil « arc » : appuyer au début, glisser jusqu'à la fin, relâcher.
     if (arcTool) {
       event.preventDefault();
-      const raw = localBeat(p, systemAtY(flowLocalY(p.y), geometry().systems,
-        geometry()));
+      const g = geometry();
+      const spec = specOf(g);
+      const raw = localBeat(p, systemAtY(flowLocalY(p.y), g.systems, g));
       const parent = innermostArc(localScore(), raw);
       const startBeat = snapBeat(localScore(), raw);
       // Les points d'un arc sont toujours stockés en géométrie de flux : en
-      // vue couplée on retire le décalage du système de l'instrument, que le
-      // renderer rajoutera ensuite sans jamais redessiner la courbe.
+      // vue couplée on retire le décalage réel du système affiché vers la
+      // ligne de flux (rang temporel du beat), jamais l'index de piste.
       const at = project(startBeat, activeTrack());
+      const flowSystem = splitFlow(startBeat, spec).system;
+      const shownSystem = at.system;
       const originY = flowLocalY(p.y)
-        - (geometry().layout === 'coupled' ? at.system * GRID.systemHeight : 0);
+        - (g.layout === 'coupled' ? systemShiftY(flowSystem, shownSystem, spec, g.spec, g) : 0);
       arcDraft = {
         id: -1, page: flowPageOfY(p.y), startBeat, endBeat: startBeat,
         division: arcSettings.division, orientation: arcSettings.orientation,
+        flowSystem,
+        shownSystem,
         ...defaultArcGeometry(startBeat, startBeat, arcSettings.orientation,
-          parent?.id ?? null, originY, geometry().spec)
+          parent?.id ?? null, originY, spec)
       };
       renderer.setArcDraft(arcDraft, trackColor(activeTrack()), project);
       try { svg.setPointerCapture(event.pointerId); } catch (_) {}
@@ -1704,10 +1711,20 @@ export function createEditor({
     if (arcDraft) {
       const page = arcDraft.page ?? flowPageOfY(p.y);
       const g = geometry();
-      const system = systemAtY(arcDraft.originY ?? flowLocalY(p.y), g.systems, g);
+      const spec = specOf(g);
+      // Le rang temporel de fin doit rester celui du système de l'arc, pas
+      // celui sous le pointeur (sinon l'arc "saute" de rang en vue couplée).
+      const shown = Number.isFinite(arcDraft.shownSystem)
+        ? arcDraft.shownSystem
+        : systemAtY(arcDraft.originY ?? flowLocalY(p.y), g.systems, g);
+      const row = Number.isFinite(arcDraft.flowSystem)
+        ? arcDraft.flowSystem
+        : (g.layout === 'coupled'
+          ? Math.floor(shown / Math.max(1, g.tracksPerPage ?? 1))
+          : shown);
       const raw = g.layout === 'coupled'
-        ? coupledBeat(page, system, timeAt(p.x), g)
-        : flowBeat(page, system, timeAt(p.x), specOf(g));
+        ? coupledBeat(page, shown, timeAt(p.x), g)
+        : flowBeat(page, row, timeAt(p.x), spec);
       const parent = (score.arcs ?? []).find(a => a.id === arcDraft.parentId);
       const end = parent ? snapToArc(parent, raw) : snapBeat(localScore(), raw);
       arcDraft.endBeat = Math.max(arcDraft.startBeat, end);
@@ -1715,9 +1732,11 @@ export function createEditor({
       // du point de création, mais sa courbure finale est déjà la bonne.
       arcDraft = {
         ...arcDraft,
+        flowSystem: row,
+        shownSystem: shown,
         ...defaultArcGeometry(arcDraft.startBeat, arcDraft.endBeat,
           arcDraft.orientation, arcDraft.parentId,
-          arcDraft.originY ?? flowLocalY(p.y), g.spec)
+          arcDraft.originY ?? flowLocalY(p.y), spec)
       };
       renderer.setArcDraft(arcDraft, trackColor(activeTrack()), project);
       renderer.setCursor(null);

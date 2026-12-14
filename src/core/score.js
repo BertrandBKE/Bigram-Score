@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=193';
+} from './geometry.js?v=195';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes
-} from './arcs.js?v=193';
+} from './arcs.js?v=195';
 
 let nextId = 1;
 
@@ -765,22 +765,27 @@ export function reflowTrackRegister(score, trackId = score.activeTrackId ?? 1, n
 
   // L'import n'a pas encore de notes dans le score : les arcs y seront posés
   // par prepareImport(). Sinon on les repose tout de suite près des notes
-  // réellement dessinées (portée comprise).
+  // réellement dessinées (portée comprise). Les segments d'arc sont stockés en
+  // géométrie de flux : on les recalcule dans une géométrie de flux (piste
+  // seule), jamais couplée, pour que la reprojection conserve leur système.
   if (!Array.isArray(notes)) {
-    const geom = layoutInfo({
+    const visible = [id];
+    const flowGeom = layoutInfo({
       layoutId: score.layout,
-      visibleTracks: (score.tracks ?? []).map(t => t.id),
-      mode: 'score'
+      visibleTracks: visible,
+      mode: 'part'
     }, score);
-    for (const arc of score.arcs ?? []) {
+    for (const arc of (score.arcs ?? []).filter(a => (a.trackId ?? 1) === id)) {
       arc.segments = null;
-      syncArcSegments(arc, geom.spec);
+      syncArcSegments(arc, flowGeom.spec);
     }
     // noteY(midi, shift) === noteY(midi − shift, 0) : placeArcsNearNotes()
     // travaille avec shift = 0, donc on lui donne la hauteur équivalente.
-    const shown = (score.notes ?? []).map(n =>
-      ({ ...n, midi: n.midi - octaveShiftAtBeat(score, n.beat) }));
-    placeArcsNearNotes(shown, score.arcs ?? [], geom, beat => beat, score.laMidi);
+    const shown = (score.notes ?? [])
+      .filter(n => (n.trackId ?? 1) === id)
+      .map(n => ({ ...n, midi: n.midi - octaveShiftAtBeat(score, n.beat) }));
+    const trackArcs = (score.arcs ?? []).filter(a => (a.trackId ?? 1) === id);
+    placeArcsNearNotes(shown, trackArcs, flowGeom, beat => beat, trackLaMidi(score, id));
   }
   return { la, spans: added, restored: automatic.length };
 }

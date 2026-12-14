@@ -15,7 +15,7 @@ import {
   GRID, MAX_FLOW_PAGES, COUPLED_SYSTEMS, systemRedYs,
   systemBounds, noteY, clampFlowBeat, splitFlow, splitCoupled,
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec
-} from './geometry.js?v=193';
+} from './geometry.js?v=195';
 
 // Un score porte son layout ; les fonctions d'arc acceptent aussi une spec
 // explicite. L'absence de layout signifie toujours le paysage historique.
@@ -407,10 +407,13 @@ export function createArc(score, spec) {
     Number(spec.endBeat) || 0));
   const arcStart = clampFlowBeat(spec.startBeat, limit);
   const arcEnd = clampFlowBeat(spec.endBeat, limit);
+  const trackId = (score.tracks ?? []).some(t => t.id === Number(spec.trackId))
+    ? Number(spec.trackId)
+    : ((score.tracks ?? []).some(t => t.id === score.activeTrackId)
+      ? score.activeTrackId : (score.tracks?.[0]?.id ?? 1));
   const arc = {
     id: nextArcId++,
-    trackId: (score.tracks ?? []).some(t => t.id === score.activeTrackId)
-      ? score.activeTrackId : (score.tracks?.[0]?.id ?? 1),
+    trackId,
     startBeat: arcStart,
     endBeat: arcEnd,
     division,
@@ -441,11 +444,17 @@ export function arcsOverlap(a, b) {
   return a.endBeat > b.startBeat + EPS && b.endBeat > a.startBeat + EPS;
 }
 
-// Création refusée si l'arc rencontre un arc non imbriqué.
+function sameTrack(a, b) {
+  return (a?.trackId ?? 1) === (b?.trackId ?? 1);
+}
+
+// Création refusée si l'arc rencontre un arc non imbriqué DE LA MÊME PISTE.
+// Deux pistes peuvent porter des arcs aux mêmes temps sans conflit.
 export function arcConflict(score, candidate, ignoreIds = null) {
   return (score.arcs ?? []).some(other =>
     (ignoreIds == null || !ignoreIds.has(other.id))
-    && other.id !== candidate.id && arcsOverlap(other, candidate)
+    && other.id !== candidate.id && sameTrack(other, candidate)
+    && arcsOverlap(other, candidate)
     && other.parentId !== candidate.id && candidate.parentId !== other.id);
 }
 
@@ -504,7 +513,9 @@ export function resizeArc(score, id, startBeat, endBeat, helpers = {}) {
   if (Math.abs(arc.startBeat - startBeat) < EPS
     && Math.abs(arc.endBeat - endBeat) < EPS) return { ok: true, moved: 0 };
 
-  const others = (score.arcs ?? []).filter(a => a.id !== id);
+  // Imbrication et conflits sont locaux à une piste : des arcs de pistes
+  // différentes peuvent partager les mêmes temps sans se bloquer.
+  const others = (score.arcs ?? []).filter(a => a.id !== id && sameTrack(a, arc));
   const containers = others
     .filter(a => arcContains(a, startBeat) && arcContains(a, endBeat))
     .sort((a, b) => (a.endBeat - a.startBeat) - (b.endBeat - b.startBeat));
