@@ -602,11 +602,10 @@ export function layoutInfo(view = {}, score = null) {
     && octavesForTrack(firstTrack) === PIANO_OCTAVES;
 
   // Un piano seul garde 33 colonnes en paysage, 25 en portrait : ni réduction
-  // ni migration de beats. Ses systèmes de 4 octaves tiennent dans la page.
-  const spec = !mode || mode === 'score' || mode === 'part'
-    ? (soloPiano && count <= 1
-      ? (baseSpec.id === 'portrait' ? PIANO_PORTRAIT_SPEC : PIANO_SPEC)
-      : baseSpec)
+  // ni migration de beats. Ses systèmes de 4 octaves tiennent dans la page,
+  // quel que soit le mode (y compris 'group' après masquage dans le mixer).
+  const spec = soloPiano && count <= 1
+    ? (baseSpec.id === 'portrait' ? PIANO_PORTRAIT_SPEC : PIANO_SPEC)
     : baseSpec;
   // Une page paysage couplée garde ses 6 systèmes historiques ; la page
   // portrait en porte 8. Le nombre de pistes ne change pas le format.
