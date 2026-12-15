@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=196';
+} from './geometry.js?v=197';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes
-} from './arcs.js?v=196';
+} from './arcs.js?v=197';
 
 let nextId = 1;
 
@@ -1045,6 +1045,9 @@ export function restoreScore(target, source) {
   target.activeTrackId = source.activeTrackId ?? target.tracks[0]?.id ?? 1;
   target.notes = source.notes.map(n => ({ ...n }));
   target.arcs = parseArcs(source.arcs);
+  // Comme à l'import : un arc dont la piste n'existe plus retombe sur une
+  // piste valide, mais les arcs multi-pistes restent sur la leur après undo.
+  for (const arc of target.arcs) arc.trackId = validTrackId(target, arc.trackId);
   target.octaveSpans = (source.octaveSpans ?? []).map(s => ({ ...s }));
   nextSpanId = Math.max(nextSpanId, ...target.octaveSpans.map(s => s.id + 1), 1);
   nextId = Math.max(nextId, ...source.notes.map(n => n.id + 1), 1);
