@@ -21,6 +21,8 @@ import { createSequencer } from './midi/sequencer.js?v=196';
 import { importSmfProgressive } from './midi/smf.js?v=196';
 import { exportSmf } from './midi/exportsmf.js?v=196';
 
+const VERSION = 10;
+const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
 const demoId = new URLSearchParams(location.search).get('demo');
 
 const svg = document.getElementById('score');
@@ -317,7 +319,7 @@ function updateStatus() {
     + (editor.endTool ? ' · outil fin de note' : '')
     + (editor.arcTool ? ' · outil arc' : '')
     + (mixer?.mode && mixer.mode !== 'score' ? ` · vue ${mixer.mode}` : '')
-    + (score.layout === 'portrait' ? ' · vue portrait' : '') + ` · v10`;
+    + (score.layout === 'portrait' ? ' · vue portrait' : '') + ` · v${APP_VERSION} · schéma v${VERSION}`;
   syncArcMenu();
 }
 
