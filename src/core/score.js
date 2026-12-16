@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=200';
+} from './geometry.js?v=201';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes
-} from './arcs.js?v=200';
+} from './arcs.js?v=201';
 
 let nextId = 1;
 
@@ -55,9 +55,16 @@ function initialTracks(sound = 'piano') {
 // l'import MIDI ne doit pas être écrêté à 300.
 export const TEMPO = Object.freeze({ min: 30, max: 2000 });
 
-function clampTempo(value) {
-  const bpm = Math.round((Number(value) || 120) * 1e6) / 1e6;
+// Le BPM a une définition maximale au centième : ni plus de deux décimales
+// dans le score, ni dans ce qui est affiché ou réimporté.
+export function clampTempo(value) {
+  const bpm = Math.round((Number(value) || 120) * 100) / 100;
   return Math.max(TEMPO.min, Math.min(TEMPO.max, bpm));
+}
+
+// Zéros inutiles retirés : 120 → « 120 », 96,5 → « 96.5 », 226,006 → « 226.01 ».
+export function formatBpm(value) {
+  return String(clampTempo(value));
 }
 
 export function createScore(laMidi = 69, bpm = 120, initialSound = 'piano') {

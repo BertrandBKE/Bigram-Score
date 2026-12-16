@@ -6,23 +6,23 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=200';
+} from '../core/geometry.js?v=201';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
   resizeArcBeats, scoreLimit, scoreWriteLimit, clampNoteMidi,
   octaveShiftAtBeat, ensureOctaveSpan, syncOctaveSpans, removeOctaveSpan,
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
-  clampEndBeats, tempoAt, measureStartBeat, setTempoMark
-} from '../core/score.js?v=200';
+  clampEndBeats, tempoAt, measureStartBeat, setTempoMark, formatBpm
+} from '../core/score.js?v=201';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=200';
+} from '../core/arcs.js?v=201';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=200';
+} from '../render/arcglyphs.js?v=201';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -1221,7 +1221,7 @@ export function createEditor({
     foreign.setAttribute('height', '30');
     const input = document.createElement('input');
     input.type = 'text';
-    input.value = String(value);
+    input.value = isTempo ? formatBpm(value) : String(value);
     input.setAttribute('aria-label', isTempo ? 'Tempo en battements par minute'
       : role === 'beats' ? 'Temps par mesure' : 'Subdivision du temps');
     const font = isTempo || role === 'subdivision' ? MEASURE.smallFont : MEASURE.bigFont;

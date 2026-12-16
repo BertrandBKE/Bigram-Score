@@ -6,11 +6,11 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=200';
+} from '../core/geometry.js?v=201';
 
-import { SYMBOLS } from './symbols.js?v=200';
-import { measureAt, tempoAt, scorePageCount, scoreSpec } from '../core/score.js?v=200';
-import { arcMarkup } from './arcglyphs.js?v=200';
+import { SYMBOLS } from './symbols.js?v=201';
+import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=201';
+import { arcMarkup } from './arcglyphs.js?v=201';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -509,7 +509,7 @@ function measureMarkup(measure, tempo = 120, beat = 0, tempoBeat = beat,
       + `x="${xSmall}" y="${yy}">${measure.subdivision}</text>`;
   const bpm = role === 'measure' ? ''
     : `<text class="measure-tempo${tSel}" data-tempo-role="bpm" data-tempo-beat="${tempoBeat}" `
-      + `x="${xTempo}" y="${yTempo}">BPM=${tempo}</text>`;
+      + `x="${xTempo}" y="${yTempo}">BPM=${formatBpm(tempo)}</text>`;
   return beats + bpm;
 }
 
@@ -1271,9 +1271,9 @@ export function createRenderer(svg) {
     // Tempo affiché près de la mesure. La valeur vient du score (repère 0) ;
     // setTempo reste l'API utilisée par le séquenceur pour la synchroniser.
     setTempo(value) {
-      tempo = Math.max(30, Math.min(300, Number(value) || 120));
+      tempo = clampTempo(Math.max(30, Math.min(300, Number(value) || 120)));
       for (const node of measureLayer.querySelectorAll('[data-tempo-role="bpm"]')) {
-        node.textContent = `BPM=${tempo}`;
+        node.textContent = `BPM=${formatBpm(tempo)}`;
       }
       return tempo;
     },

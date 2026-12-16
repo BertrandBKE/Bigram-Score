@@ -4,14 +4,14 @@
 // la quarte. Le tempo MIDI (microsecondes par quarte) est converti dans cette
 // même unité, de sorte que la durée absolue soit exactement conservée.
 
-import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=200';
+import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=201';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=200';
-import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=200';
-import { detectArcs, applyArcs } from './arcDetection.js?v=200';
+} from '../core/score.js?v=201';
+import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=201';
+import { detectArcs, applyArcs } from './arcDetection.js?v=201';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4
@@ -130,6 +130,8 @@ function tickFraction(tick, tpq, unitNum, unitDen) {
 }
 
 const round6 = value => Math.round((Number(value) || 0) * 1e6) / 1e6;
+// v201 : le BPM du conducteur a la même définition maximale que le score.
+const roundBpm = value => Math.round((Number(value) || 0) * 100) / 100;
 // Une signature N/2^d compte en croches (d=3) ou en blanches (d=2) : une
 // quarte vaut 2^d/4 temps Bigram. C'est ce facteur qui convertit ticks et BPM.
 const unitOf = exponent => ({ num: 2 ** Math.max(0, Math.min(8, exponent)), den: 4 });
@@ -307,7 +309,7 @@ export function parseSmf(input) {
         num: beat.num, den: beat.den,
         microseconds: ev.microseconds,
         quarterBpm: round6(quarterBpm),
-        bpm: round6(quarterBpm * unit.num / unit.den),
+        bpm: roundBpm(quarterBpm * unit.num / unit.den),
         unitQuarters: unit.num / unit.den
       });
     }
@@ -329,7 +331,7 @@ export function parseSmf(input) {
     conductor.tempos.unshift({
       tick: 0, beat: 0, num: 0, den: 1,
       microseconds: DEFAULT_TEMPO_MICROS, quarterBpm: round6(quarterBpm),
-      bpm: round6(quarterBpm * u.unitNum / u.unitDen),
+      bpm: roundBpm(quarterBpm * u.unitNum / u.unitDen),
       unitQuarters: u.unitNum / u.unitDen
     });
   }
