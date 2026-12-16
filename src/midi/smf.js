@@ -4,14 +4,14 @@
 // la quarte. Le tempo MIDI (microsecondes par quarte) est converti dans cette
 // même unité, de sorte que la durée absolue soit exactement conservée.
 
-import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=198';
+import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=199';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=198';
-import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=198';
-import { applyArcs } from './arcDetection.js?v=198';
+} from '../core/score.js?v=199';
+import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=199';
+import { detectArcs, applyArcs } from './arcDetection.js?v=199';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4
@@ -34,6 +34,78 @@ export function subdivisionFromOnsets(onsets, fallback = BIGRAM_SUBDIVISION) {
     if (fractions.every(f => (f.num * sub) % f.den === 0)) return sub;
   }
   return fallback;
+}
+
+// Un tick vaut unitNum / (division × unitDen) beats Bigram dans la signature
+// courante. Un triolet à 256 ppq est écrit 85 ticks au lieu de 85,333 : l'écart
+// maximal est un demi-tick. On garde une marge de 0,01 tick pour l'arrondi.
+function importTolerance(conductor) {
+  let tickBeat = 0;
+  for (const mark of conductor?.measures ?? []) {
+    const scale = (Number(mark?.unitNum) || 1)
+      / ((Number(conductor?.ticksPerQuarter) || 480) * (Number(mark?.unitDen) || 1));
+    if (Number.isFinite(scale) && scale > tickBeat) tickBeat = scale;
+  }
+  return 0.51 * tickBeat;
+}
+
+// Une attaque est « gridable » si une grille binaire (2, 4 ou 8) la contient
+// exactement. Les triolets tickés (85/256) et les attaques jouées au feeling
+// n'en font pas partie : elles relèvent des arcs, pas de la mesure.
+const fitsGrid = (beat, sub) => {
+  const scaled = Number(beat) * sub;
+  return Number.isFinite(scaled)
+    && Math.abs(scaled - Math.round(scaled)) < 1e-9;
+};
+const gridable = beat => [2, 4, 8].some(sub => fitsGrid(beat, sub));
+
+// Deux attaques distinctes qui tombent sur la même case prouvent que la grille
+// est trop grossière. Les hauteurs identiques (accord) ne comptent pas.
+function collidingCells(beats, sub) {
+  const cells = new Set();
+  for (const beat of beats) {
+    const cell = Math.round(beat * sub);
+    if (cells.has(cell)) return true;
+    cells.add(cell);
+  }
+  return false;
+}
+
+// Une collision résiduelle (par exemple 1,75 et 2 sur une grille /2) exige de
+// finer la mesure d'un cran. Mais si la région possède déjà des arcs dont la
+// division est précisément le cran suivant, ce sont ces arcs — pas la mesure —
+// qui commandent le snap : Beethoven garde ses 13 arcs /4 et sa mesure /2.
+function refineSubdivisions(conductor, score, specs) {
+  const regions = conductor?.measures ?? [];
+  const events = conductor?.noteEvents ?? [];
+  for (const mark of regions) {
+    const nextTick = regions.find(m => m.tick > mark.tick)?.tick
+      ?? conductor.endTick;
+    const current = Math.max(1, Math.round(mark.subdivision || BIGRAM_SUBDIVISION));
+    const next = current * 2;
+    if (next > MEASURE.maxSubdivision) continue;
+    // `mark.beats` est la longueur d'une mesure, pas celle de la région :
+    // une signature posée une fois couvre tout le morceau (Beethoven, 6/8).
+    const regionEnd = tickToBeat(conductor, nextTick);
+    if (specs.some(a => a.division === next
+      && a.endBeat > mark.beat && a.startBeat < regionEnd)) continue;
+    const beats = [...new Set(events
+      .filter(n => n.type === 'on' && n.tick >= mark.tick && n.tick < nextTick
+        && gridable(n.beat))
+      .map(n => Math.round(n.beat * 1e6) / 1e6))];
+    if (!collidingCells(beats, current) || !beats.every(b => fitsGrid(b, next))) {
+      continue;
+    }
+    mark.subdivision = next;
+    let beat = mark.beat;
+    let remaining = mark.beats;
+    while (remaining > 0) {
+      const chunk = Math.min(MEASURE.maxBeats, remaining);
+      setMeasure(score, beat, chunk, next);
+      beat += chunk;
+      remaining -= chunk;
+    }
+  }
 }
 
 function gcd(a, b) {
@@ -465,7 +537,15 @@ function prepareImport(score, input, options = {}) {
   // addNote() et reflowTrackRegister() doivent snapper sur la même grille.
   // Sans ça, deux attaques distinctes retombent sur la même case de la mesure
   // et un SOE manque la note qu'il devrait couvrir.
-  const arcs = applyArcs(score, conductor.noteEvents, { maxArcs: 128 });
+  // Les triolets écrits en ticks entiers ne sont pas rationnellement exacts :
+  // on les reconnaît à un demi-tick près (v199). Les arcs déjà exacts sont
+  // calculés d'abord : ils protègent les groupes qu'ils couvrent d'un changement
+  // inutile de subdivision (13 arcs /4 chez Beethoven). Une collision de
+  // doubles-croches résiduelle peut alors imposer une grille plus fine.
+  refineSubdivisions(conductor, score,
+    detectArcs(conductor.noteEvents, score, { maxArcs: 128 }));
+  const tolerance = importTolerance(conductor);
+  const arcs = applyArcs(score, conductor.noteEvents, { maxArcs: 128, tolerance });
   for (const arc of arcs) {
     arc.startBeat = Math.min(cap, projectWith(playable, arc.startBeat));
     arc.endBeat = Math.min(cap, projectWith(playable, arc.endBeat));

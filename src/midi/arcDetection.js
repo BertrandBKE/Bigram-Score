@@ -1,10 +1,11 @@
 // Détection des arcs de division sur des attaques MIDI déjà converties en
-// beats rationnels. Première phase volontairement stricte : on ne crée un arc
-// que si une division 2…7 explique EXACTEMENT toutes les attaques de la
-// fenêtre. Les écarts de type « live » seront traités ensuite avec tolérance.
+// beats rationnels. Par défaut la phase reste stricte : une division 2…7 doit
+// expliquer exactement toutes les attaques de la fenêtre. L'import MIDI passe
+// une tolérance d'un demi-tick pour absorber l'arrondi des triolets écrits en
+// ticks entiers (85/256 au lieu de 1/3) ; les appels directs gardent EPS.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=198';
-import { measureAt } from '../core/score.js?v=198';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=199';
+import { measureAt } from '../core/score.js?v=199';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram
@@ -17,18 +18,19 @@ function fractionOf(note) {
   return { num: beat, den: 1e6 };
 }
 
-function onGrid(f, sub) {
+function onGrid(f, sub, tolerance = 0) {
   const scaled = f.num * sub / f.den;
-  return Math.abs(scaled - Math.round(scaled)) < EPS;
+  return Math.abs(scaled - Math.round(scaled)) < EPS + tolerance * sub;
 }
 
 // Un point de division d'un arc [i/S, j/S] avec N partages :
 //   (i*N + k*(j-i)) / (S*N)
-function hitsArc(f, i, j, n, sub) {
+function hitsArc(f, i, j, n, sub, tolerance = 0) {
   const den = sub * n;
+  const eps = (EPS + tolerance) * den * f.den;
   for (let k = 0; k <= n; k++) {
     const num = i * n + k * (j - i);
-    if (Math.abs(f.num * den - num * f.den) < EPS * den * f.den) return k;
+    if (Math.abs(f.num * den - num * f.den) <= eps) return k;
   }
   return -1;
 }
@@ -47,6 +49,10 @@ function dominantTrack(notes) {
 }
 
 export function detectArcs(notes, score, options = {}) {
+  // Tolérance en beats : 0 par défaut, donc tous les appels existants restent
+  // exacts. Seul l'import MIDI la fixe à un demi-tick (voir smf.js).
+  const tolerance = Math.max(0, Number(options.tolerance) || 0);
+  const seekEps = EPS + tolerance;
   const onsets = (notes ?? [])
     .filter(n => n?.type !== 'off' && Number.isFinite(Number(n?.beat)))
     .map(n => ({ ...fractionOf(n), note: n }));
@@ -75,7 +81,7 @@ export function detectArcs(notes, score, options = {}) {
     let hi = orderedBeats.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (orderedBeats[mid] < value - EPS) lo = mid + 1; else hi = mid;
+      if (orderedBeats[mid] < value - seekEps) lo = mid + 1; else hi = mid;
     }
     return lo;
   };
@@ -84,7 +90,7 @@ export function detectArcs(notes, score, options = {}) {
     let hi = orderedBeats.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (orderedBeats[mid] <= value + EPS) lo = mid + 1; else hi = mid;
+      if (orderedBeats[mid] <= value + seekEps) lo = mid + 1; else hi = mid;
     }
     return lo;
   };
@@ -98,16 +104,20 @@ export function detectArcs(notes, score, options = {}) {
       if (inside.length < 2) continue;
       // Les bornes de l'arc doivent être des attaques réelles : sinon on
       // fabrique des arcs courts qui découpent un même triolet en morceaux.
-      const atI = f => Math.abs(f.num * sub - i * f.den) < EPS * f.den;
-      const atJ = f => Math.abs(f.num * sub - j * f.den) < EPS * f.den;
+      const atI = f => Math.abs(f.num * sub - i * f.den) <= (EPS + tolerance * sub) * f.den;
+      const atJ = f => Math.abs(f.num * sub - j * f.den) <= (EPS + tolerance * sub) * f.den;
       if (!inside.some(atI) || !inside.some(atJ)) continue;
-      if (!inside.some(f => !onGrid(f, sub))) continue;
+      if (!inside.some(f => !onGrid(f, sub, tolerance))) continue;
       for (let n = ARC.minDivision; n <= ARC.maxDivision; n++) {
         if (!validDivision(n) || n === sub) continue;
+        // Seul le triolet est arrondi à un tick entier dans les fichiers SMF :
+        // les autres divisions restent strictes, pour ne pas inventer d'arcs
+        // sur des attaques déjà exactes (Beethoven garde ses 13 arcs /4).
+        const hitTolerance = n === 3 ? tolerance : 0;
         const points = new Set();
         let exact = true;
         for (const f of inside) {
-          const hit = hitsArc(f, i, j, n, sub);
+          const hit = hitsArc(f, i, j, n, sub, hitTolerance);
           if (hit < 0) { exact = false; break; }
           points.add(hit);
         }
