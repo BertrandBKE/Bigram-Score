@@ -1,14 +1,18 @@
 // Détection des arcs de division sur des attaques MIDI déjà converties en
 // beats rationnels. Par défaut la phase reste stricte : une division 2…7 doit
 // expliquer exactement toutes les attaques de la fenêtre. L'import MIDI passe
-// une tolérance d'un demi-tick pour absorber l'arrondi des triolets écrits en
-// ticks entiers (85/256 au lieu de 1/3) ; les appels directs gardent EPS.
+// une tolérance d'un demi-tick pour absorber l'arrondi des tuplets impairs
+// écrits en ticks entiers (85/256 au lieu de 1/3) ; les appels directs gardent EPS.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=199';
-import { measureAt } from '../core/score.js?v=199';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=200';
+import { measureAt } from '../core/score.js?v=200';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram
+// Seules les divisions impaires non binaires sont arrondies à un tick entier
+// dans les SMF : 3, 5, 7. La division 6 reste stricte (deux triolets la
+// couvrent déjà, et un triolet à borne manquante y serait lu comme un 6).
+const ROUNDED_DIVISIONS = new Set([3, 5, 7]);
 
 function fractionOf(note) {
   if (Number.isFinite(note?.num) && Number.isFinite(note?.den) && note.den > 0) {
@@ -110,10 +114,10 @@ export function detectArcs(notes, score, options = {}) {
       if (!inside.some(f => !onGrid(f, sub, tolerance))) continue;
       for (let n = ARC.minDivision; n <= ARC.maxDivision; n++) {
         if (!validDivision(n) || n === sub) continue;
-        // Seul le triolet est arrondi à un tick entier dans les fichiers SMF :
-        // les autres divisions restent strictes, pour ne pas inventer d'arcs
-        // sur des attaques déjà exactes (Beethoven garde ses 13 arcs /4).
-        const hitTolerance = n === 3 ? tolerance : 0;
+        // Tolérance uniquement sur 3/5/7 : les autres divisions restent
+        // strictes, pour ne pas inventer d'arcs sur des attaques déjà exactes
+        // (Beethoven garde ses 13 arcs /4).
+        const hitTolerance = ROUNDED_DIVISIONS.has(n) ? tolerance : 0;
         const points = new Set();
         let exact = true;
         for (const f of inside) {
