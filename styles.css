@@ -176,12 +176,12 @@ main {
 
 #grid line { vector-effect: non-scaling-stroke; }
 #blanc { pointer-events: none; }
-#grid .beat { stroke: rgba(0,0,0,.16); stroke-width: .35; }
-#grid .ko-line { stroke: rgba(0,0,0,.24); stroke-width: .45; }
+#grid .beat { stroke: rgba(0,0,0,.16); stroke-width: .75; }
+#grid .ko-line { stroke: rgba(0,0,0,.24); stroke-width: .75; }
 #grid .system-line { stroke: #ed2024; stroke-width: .75; }
-#grid .la-line { stroke: #000; stroke-width: 1.1; }
+#grid .la-line { stroke: #000; stroke-width: 1.7; }
 #barlines { pointer-events: none; }
-#barlines .barline { stroke: #000; stroke-width: 1.15; vector-effect: non-scaling-stroke; }
+#barlines .barline { stroke: #000; stroke-width: 1.7; vector-effect: non-scaling-stroke; }
 #barlines .measure-number {
   font-family: Arial, sans-serif; font-size: 7px; font-weight: 600;
   fill: #1e66cc; text-anchor: middle; visibility: hidden;
@@ -190,7 +190,7 @@ main {
   visibility: visible;
 }
 #subdivisions { pointer-events: none; }
-#subdivisions .subdiv-dash { stroke: rgba(0,0,0,.6); stroke-width: .55; vector-effect: non-scaling-stroke; }
+#subdivisions .subdiv-dash { stroke: rgba(0,0,0,.6); stroke-width: .75; vector-effect: non-scaling-stroke; }
 #measure text { font-family: Arial, sans-serif; fill: #000; cursor: move; }
 #measure .measure-beats { font-size: 14px; }
 #measure .measure-subdivision { font-size: 10px; }
@@ -227,7 +227,7 @@ main {
 #arcs .arc.selected .arc-number[data-handle="number"],
 #arcs .arc.selected .arc-number-hit { cursor: move; }
 #octave-spans { color: #ed2024; }
-#octave-spans .octave-line { fill: none; stroke: currentColor; stroke-width: .9; vector-effect: non-scaling-stroke; }
+#octave-spans .octave-line { fill: none; stroke: currentColor; stroke-width: .75; vector-effect: non-scaling-stroke; }
 #octave-spans .span-boundary-line { stroke: rgba(0,0,0,.24); stroke-width: .45; vector-effect: non-scaling-stroke; pointer-events: none; }
 #octave-spans .octave-head { fill: currentColor; stroke: none; }
 #octave-spans .octave-hit { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; cursor: pointer; }
