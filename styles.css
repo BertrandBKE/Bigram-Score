@@ -153,7 +153,7 @@ main {
 .mixer-track {
   --track-color: #000000;
   display: grid;
-  grid-template-columns: 18px 12px minmax(90px, 1fr) 92px 30px 30px minmax(70px, 90px) 30px;
+  grid-template-columns: 18px 12px minmax(76px, 1fr) 84px 82px 30px 30px minmax(60px, 80px) 28px;
   align-items: center; gap: 6px;
   padding: 5px 6px; border: 1px solid rgba(255,255,255,.08); border-radius: 8px;
   background: rgba(255,255,255,.03);
@@ -170,6 +170,8 @@ main {
 .mixer-track .track-select {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
 }
+.mixer-track .track-la { font-size: 11px; padding: 5px 4px; }
+.mixer-track .track-la:disabled { opacity: .35; }
 .mixer-track .track-volume { width: 100%; accent-color: #d4d4d8; }
 .mixer-track button:disabled { opacity: .35; cursor: default; }
 .mixer-actions { display: flex; justify-content: space-between; gap: 8px; }

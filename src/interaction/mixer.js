@@ -1,8 +1,9 @@
 import {
-  addTrack, validTrackId, trackLaMidi, reflowTrackRegister
-} from '../core/score.js?v=203';
-import { layoutInfo } from '../core/geometry.js?v=203';
-import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=203';
+  addTrack, validTrackId, trackLaMidi, reflowTrackRegister,
+  LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
+} from '../core/score.js?v=204';
+import { layoutInfo, octaveName } from '../core/geometry.js?v=204';
+import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=204';
 
 // Mixer flottant : une seule grille, une seule tête. Il ne possède aucun son
 // et ne duplique aucun calque ; il pilote seulement les pistes visibles, la
@@ -206,6 +207,42 @@ export function createMixer({ svg, score, editor, sequencer, audio = null, onCha
         commit('sound');
       });
 
+      // La central du système : décale le registre entendu sans toucher aux
+      // ordonnées. La piste garde son La courant même s'il vient d'un score
+      // ancien hors de la liste de référence ; les autres choix sont grisés
+      // quand une note sortirait de l'étendue MIDI 0…127.
+      const la = document.createElement('select');
+      la.className = 'track-la';
+      la.title = `La central de ${track.name} : change le registre entendu`
+        + ` et l’export MIDI sans déplacer les notes`;
+      la.setAttribute('aria-label', `La central de ${track.name}`);
+      const currentLa = trackLaMidi(score, track.id);
+      const laValues = LA_CANDIDATES.includes(currentLa)
+        ? [...LA_CANDIDATES] : [currentLa, ...LA_CANDIDATES];
+      for (const value of laValues) {
+        const option = new Option(`La ${value} (${octaveName(value)})`, String(value));
+        option.disabled = !canSetTrackCentralLa(score, track.id, value);
+        la.add(option);
+      }
+      la.value = String(currentLa);
+      la.addEventListener('change', () => {
+        const chosen = Number(la.value);
+        if (chosen === currentLa
+          || !canSetTrackCentralLa(score, track.id, chosen)) {
+          la.value = String(currentLa);
+          return;
+        }
+        editor.checkpoint();
+        const changed = setTrackCentralLa(score, track.id, chosen);
+        if (!changed?.changed) { la.value = String(currentLa); return; }
+        notify('central-la');
+        // sync() reconstruit la ligne : le sélecteur reflète le La réellement
+        // appliqué, y compris si le modèle a refusé le changement.
+        sync();
+        editor.refreshView();
+        sequencer?.refresh?.();
+      });
+
       const mute = document.createElement('button');
       mute.type = 'button';
       mute.className = 'track-mute';
@@ -266,7 +303,7 @@ export function createMixer({ svg, score, editor, sequencer, audio = null, onCha
         commit('remove');
       });
 
-      row.append(visible, swatch, select, sound, mute, solo, volume, remove);
+      row.append(visible, swatch, select, sound, la, mute, solo, volume, remove);
       list.appendChild(row);
     }
     syncModes();

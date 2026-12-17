@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=203';
+} from './geometry.js?v=204';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes
-} from './arcs.js?v=203';
+} from './arcs.js?v=204';
 
 let nextId = 1;
 
@@ -641,7 +641,7 @@ const roundSpanBeat = value => Math.round((Number(value) || 0) * 1e6) / 1e6;
 
 // Les frontières rouges tombent sur des Ko : la ligne centrale ne peut donc
 // être qu'un La. On choisit celui qui garde le plus de notes dans le système.
-const LA_CANDIDATES = Object.freeze([21, 33, 45, 57, 69, 81, 93]);
+export const LA_CANDIDATES = Object.freeze([21, 33, 45, 57, 69, 81, 93]);
 
 function registerBoundsFor(track) {
   return octavesForTrack(track) === PIANO_OCTAVES ? REGISTER_PIANO : REGISTER;
@@ -795,6 +795,57 @@ export function reflowTrackRegister(score, trackId = score.activeTrackId ?? 1, n
     placeArcsNearNotes(shown, trackArcs, flowGeom, beat => beat, trackLaMidi(score, id));
   }
   return { la, spans: added, restored: automatic.length };
+}
+
+// Change le La central d'UNE piste sans bouger une seule note à l'écran :
+// laMidi et tous les midi de la piste avancent du même nombre d'octaves.
+// `rankOf`, `lineInSystem` et `noteY` ne voient donc que la différence
+// (midi − la), identique avant et après. En revanche la lecture et l'export
+// MIDI, qui partent de note.midi, montent ou descendent réellement d'un octave.
+export function canSetTrackCentralLa(score, trackId, laMidi) {
+  const track = (score.tracks ?? []).find(t => t.id === Number(trackId));
+  if (!track) return false;
+  const from = trackLaMidi(score, track.id);
+  const to = Math.round(Number(laMidi));
+  if (!Number.isFinite(to) || to < 0 || to > 127) return false;
+  if (to === from) return true;
+  // Un décalage non multiple de 12 déplacerait les notes sur la portée : on
+  // n'accepte que les La de référence, ou le La courant d'un score ancien.
+  if (!LA_CANDIDATES.includes(to) || (to - from) % 12 !== 0) return false;
+  const delta = to - from;
+  return (score.notes ?? []).every(n => {
+    if ((n.trackId ?? 1) !== track.id) return true;
+    const midi = Number(n.midi);
+    return !Number.isFinite(midi) || (midi + delta >= 0 && midi + delta <= 127);
+  });
+}
+
+export function setTrackCentralLa(score, trackId, laMidi) {
+  const track = (score.tracks ?? []).find(t => t.id === Number(trackId));
+  if (!track) return null;
+  const from = trackLaMidi(score, track.id);
+  const to = Math.round(Number(laMidi));
+  if (!canSetTrackCentralLa(score, track.id, to)) return null;
+  if (to === from) return { trackId: track.id, from, to, delta: 0, changed: false };
+  const delta = to - from;
+  track.laMidi = to;
+  // Comme pour reflowTrackRegister : avec une seule piste, le La du score
+  // reste le défaut visible dans l'en-tête JSON et pour les scores historiques.
+  if ((score.tracks ?? []).length === 1) score.laMidi = to;
+  for (const n of score.notes ?? []) {
+    if ((n.trackId ?? 1) !== track.id) continue;
+    const midi = Number(n.midi);
+    if (Number.isFinite(midi)) n.midi = midi + delta;
+  }
+  const single = (score.tracks ?? []).length === 1;
+  for (const span of score.octaveSpans ?? []) {
+    const owner = Number(span.trackId ?? (single ? track.id : -1));
+    if (owner !== track.id || !Number.isFinite(Number(span.la))) continue;
+    span.la = Number(span.la) + delta;
+  }
+  // Les segments d'arc stockent des ordonnées : noteY(midi + delta, la + delta)
+  // === noteY(midi, la), donc aucun arc n'est à recalculer ni à déplacer.
+  return { trackId: track.id, from, to, delta, changed: true };
 }
 
 export function octaveShiftAtBeat(score, beat) {
