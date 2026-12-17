@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=201';
+} from './geometry.js?v=202';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes
-} from './arcs.js?v=201';
+} from './arcs.js?v=202';
 
 let nextId = 1;
 

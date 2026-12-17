@@ -4,14 +4,14 @@
 // la quarte. Le tempo MIDI (microsecondes par quarte) est converti dans cette
 // même unité, de sorte que la durée absolue soit exactement conservée.
 
-import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=201';
+import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=202';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=201';
-import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=201';
-import { detectArcs, applyArcs } from './arcDetection.js?v=201';
+} from '../core/score.js?v=202';
+import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=202';
+import { detectArcs, applyArcs } from './arcDetection.js?v=202';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4

@@ -4,8 +4,8 @@
 // une tolérance d'un demi-tick pour absorber l'arrondi des tuplets impairs
 // écrits en ticks entiers (85/256 au lieu de 1/3) ; les appels directs gardent EPS.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=201';
-import { measureAt } from '../core/score.js?v=201';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=202';
+import { measureAt, measureStartBeat } from '../core/score.js?v=202';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram
@@ -41,6 +41,108 @@ function hitsArc(f, i, j, n, sub, tolerance = 0) {
 
 function overlaps(a, b) {
   return a.endBeat > b.startBeat + EPS && b.endBeat > a.startBeat + EPS;
+}
+
+// v202 : les bornes restent des attaques pendant la détection. On ne retouche
+// que les arcs déjà retenus, et seulement dans deux cas très bornés :
+//   1. l'arc déborde sur une mesure dont les attaques sont déjà sur la grille
+//      binaire : on le ramène à la barre (la suite n'a pas besoin de l'arc) ;
+//   2. l'arc commence au milieu d'un temps sans attaque au début du temps,
+//      mais une note y est déjà tenue : on étend au début du temps.
+// Dans les deux cas l'arc raccourci/étendu doit rester exact sur la grille de
+// sa nouvelle région, sinon on ne change rien. Aucun arc n'est créé ni perdu.
+function noteSpans(notes) {
+  const events = [...(notes ?? [])]
+    .filter(n => Number.isFinite(Number(n?.beat)))
+    .sort((a, b) => (a.tick ?? 0) - (b.tick ?? 0) || (a.order ?? 0) - (b.order ?? 0));
+  const active = new Map();
+  const spans = [];
+  let maxBeat = 0;
+  for (const ev of events) {
+    const key = `${ev.track ?? ev.trackId ?? 1}:${ev.channel ?? 0}:${ev.midi ?? 0}`;
+    if (ev.type === 'on') {
+      const stack = active.get(key) ?? [];
+      stack.push(ev.beat);
+      active.set(key, stack);
+    } else if (ev.type === 'off') {
+      const stack = active.get(key);
+      const start = stack?.pop();
+      if (start !== undefined) {
+        spans.push([start, ev.beat]);
+        maxBeat = Math.max(maxBeat, ev.beat);
+      }
+    }
+  }
+  for (const stack of active.values()) {
+    for (const start of stack) spans.push([start, maxBeat + 1]);
+  }
+  return spans;
+}
+
+function regionSubdivision(score, beat, fallback) {
+  return Math.max(1, Math.round(
+    measureAt(score, beat).subdivision ?? fallback));
+}
+
+function arcStillExact(onsets, start, end, division, sub, tolerance) {
+  const hitTolerance = ROUNDED_DIVISIONS.has(division) ? tolerance : 0;
+  const i = Math.round(start * sub);
+  const j = Math.round(end * sub);
+  if (Math.abs(i / sub - start) > EPS || Math.abs(j / sub - end) > EPS) return false;
+  const inside = onsets.filter(f => f.beat >= start - EPS && f.beat <= end + EPS);
+  if (inside.length < 2) return false;
+  const points = new Set();
+  for (const f of inside) {
+    const hit = hitsArc(f, i, j, division, sub, hitTolerance);
+    if (hit < 0) return false;
+    points.add(hit);
+  }
+  return points.size >= 2;
+}
+
+export function refineBarArcs(arcs, notes, score, options = {}) {
+  if (!arcs?.length || !notes?.length) return arcs;
+  const tolerance = Math.max(0, Number(options.tolerance) || 0);
+  const fallback = Math.max(1, Math.round(
+    options.subdivision ?? measureAt(score, 0).subdivision ?? 2));
+  const onsets = notes
+    .filter(n => n?.type !== 'off' && Number.isFinite(Number(n?.beat)))
+    .map(n => ({ ...fractionOf(n), beat: Number(n.beat) }));
+  const spans = noteSpans(notes);
+  return arcs.map(arc => {
+    const spec = { ...arc };
+    let { startBeat: start, endBeat: end } = spec;
+    const division = Math.max(1, Math.round(spec.division));
+
+    // 1) Ramener à la dernière barre intérieure si la mesure traversée est
+    //    déjà entièrement sur sa subdivision binaire.
+    let bar = measureStartBeat(score, end - EPS);
+    let guard = 0;
+    while (bar > start + EPS && bar < end - EPS && guard++ < 8) {
+      const sub = regionSubdivision(score, bar, fallback);
+      const tail = onsets.filter(f => f.beat >= bar - EPS && f.beat <= end + EPS);
+      const onGridTail = tail.every(f => onGrid(f, sub, 0));
+      if (!onGridTail || !arcStillExact(onsets, start, bar, division, sub, tolerance)) break;
+      end = bar;
+      bar = measureStartBeat(score, end - EPS);
+    }
+
+    // 2) Étendre au début du temps si rien n'y attaque mais qu'une note y
+    //    sonne déjà, et que l'extension garde l'arc exact.
+    const beatStart = Math.floor(start + EPS);
+    const hasAttack = onsets.some(f => Math.abs(f.beat - beatStart) <= EPS);
+    const sustained = spans.some(([a, b]) => a < beatStart - EPS && b > beatStart + EPS);
+    if (start > beatStart + EPS && !hasAttack && sustained) {
+      const sub = regionSubdivision(score, beatStart, fallback);
+      if (arcStillExact(onsets, beatStart, end, division, sub, tolerance)) {
+        start = beatStart;
+      }
+    }
+
+    spec.startBeat = start;
+    spec.endBeat = end;
+    return spec;
+  });
 }
 
 function dominantTrack(notes) {
@@ -147,7 +249,8 @@ export function detectArcs(notes, score, options = {}) {
     if (accepted.some(a => overlaps(a, candidate))) continue;
     accepted.push(candidate);
   }
-  return accepted.map(({ _rank, ...spec }) => spec);
+  const specs = accepted.map(({ _rank, ...spec }) => spec);
+  return refineBarArcs(specs, notes, score, { tolerance, subdivision: sub });
 }
 
 export function applyArcs(score, notes, options = {}) {

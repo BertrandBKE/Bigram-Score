@@ -13,15 +13,15 @@
 // calculées depuis l'horloge audio, sans décalage arbitraire : la ligne et le
 // son arrivent ensemble même si la latence annoncée par le navigateur change.
 
-import { playBeatFor } from '../core/geometry.js?v=201';
+import { playBeatFor } from '../core/geometry.js?v=202';
 import {
   noteEnd, scoreLimit, scoreSpec, tempoAt, setTempoMark, TEMPO,
   audibleTrackIds, trackSound,
   beginNoteCache, endNoteCache
-} from '../core/score.js?v=201';
+} from '../core/score.js?v=202';
 
 const playOf = (score, beat) => playBeatFor(beat, scoreSpec(score).beatsPerLine);
-import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=201';
+import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=202';
 
 // Assez pour absorber une frame sautée, sans programmer trop loin (un
 // changement de tempo ou de piste pendant la lecture reste réactif).
