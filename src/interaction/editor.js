@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=204';
+} from '../core/geometry.js?v=205';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -14,15 +14,15 @@ import {
   octaveShiftAtBeat, ensureOctaveSpan, syncOctaveSpans, removeOctaveSpan,
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, formatBpm
-} from '../core/score.js?v=204';
+} from '../core/score.js?v=205';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=204';
+} from '../core/arcs.js?v=205';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=204';
+} from '../render/arcglyphs.js?v=205';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -250,6 +250,48 @@ export function createEditor({
     const a = viewOfFlowPoint({ x: rect.x1, y: rect.y1 });
     const b = viewOfFlowPoint({ x: rect.x2, y: rect.y2 });
     return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+  }
+
+  // Ctrl/Cmd+A : toutes les têtes de la piste active qui tombent dans le cadre
+  // visible, sur toutes les pages croisées par la viewBox. On projette chaque
+  // note exactement comme le renderer, puis on la teste en coordonnées de vue :
+  // zoom, défilement et vue couplée sont donc respectés sans toucher au DOM.
+  // C'est un changement de sélection, pas une donnée : aucun checkpoint.
+  function selectAllVisible() {
+    const track = activeTrack();
+    const vw = view?.();
+    if (vw?.visibleTracks?.length
+        && !vw.visibleTracks.map(Number).includes(track)) {
+      selectOnly();
+      clearHover();
+      refresh();
+      return 0;
+    }
+    const g = geometry();
+    const raw = zoom?.viewBox?.() ?? svg.viewBox?.baseVal;
+    const box = raw && Number(raw.width) > 0 && Number(raw.height) > 0
+      ? raw : { x: 0, y: 0, width: VIEW.width, height: VIEW.height };
+    const pad = GRID.hitRadius * (viewTransform(g)?.scale ?? 1);
+    const x1 = Number(box.x) - pad;
+    const y1 = Number(box.y) - pad;
+    const x2 = Number(box.x) + Number(box.width) + pad;
+    const y2 = Number(box.y) + Number(box.height) + pad;
+    const step = flowPageStep(g);
+    const laMidis = g.laMidis ?? [];
+    const ids = [];
+    for (const note of score.notes) {
+      if ((note.trackId ?? 1) !== track) continue;
+      const { page, system, time } = project(note.beat, track);
+      const yFlow = noteY(note.midi, system, laMidis[system] ?? score.laMidi,
+        g.systems, octaveShiftAt(score.octaveSpans, note.beat), g) + page * step;
+      const p = viewOfFlowPoint({ x: noteX(time), y: yFlow });
+      if (p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2) ids.push(note.id);
+    }
+    selectOnly();
+    for (const id of ids) selected.add(noteKey(id));
+    clearHover();
+    refresh();
+    return ids.length;
   }
 
   // Un pointeur donne TOUJOURS un beat absolu : la page vient de l'ordonnée,
@@ -2269,11 +2311,19 @@ export function createEditor({
   });
 
   window.addEventListener('keydown', event => {
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName ?? '')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName ?? '')
+        || event.target?.isContentEditable === true) return;
     if (event.defaultPrevented || activeEditor !== editorToken) return;
     const k = event.key.toLowerCase();
-    // Alt et AltGr partagent le même état : sans cette garde, AltGr+C
-    // déclencherait une copie. Maj n'a aucun effet ici.
+    // Alt et AltGr partagent le même état : sans cette garde, AltGr+A
+    // déclencherait "tout sélectionner" au lieu d'un outil ou d'une note.
+    // Maj est exclu : Ctrl+Maj+A reste libre.
+    if (!altActive(event) && !event.shiftKey && (event.ctrlKey || event.metaKey)
+        && k === 'a') {
+      event.preventDefault(); // le navigateur ne sélectionne pas la page
+      selectAllVisible();
+      return;
+    }
     if (!altActive(event) && (event.ctrlKey || event.metaKey) && k === 'z') {
       event.preventDefault();
       event.shiftKey ? redo() : undo();
@@ -2548,6 +2598,7 @@ export function createEditor({
     cut() { return cutSelection(); },
     paste(beat) { return pasteAt(Number(beat) || 0); },
     clearSelection() { selected.clear(); refresh(); },
+    selectAllVisible,
     get canUndo() { return undoStack.length > 0; },
     get canRedo() { return redoStack.length > 0; },
     exportJSON: () => serialize(score),
