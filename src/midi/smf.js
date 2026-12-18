@@ -4,14 +4,14 @@
 // la quarte. Le tempo MIDI (microsecondes par quarte) est converti dans cette
 // même unité, de sorte que la durée absolue soit exactement conservée.
 
-import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=206';
+import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=207';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=206';
-import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=206';
-import { detectArcs, applyArcs } from './arcDetection.js?v=206';
+} from '../core/score.js?v=207';
+import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=207';
+import { detectArcs, applyArcs } from './arcDetection.js?v=207';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4
@@ -39,6 +39,17 @@ export function subdivisionFromOnsets(onsets, fallback = BIGRAM_SUBDIVISION) {
 // Un tick vaut unitNum / (division × unitDen) beats Bigram dans la signature
 // courante. Un triolet à 256 ppq est écrit 85 ticks au lieu de 85,333 : l'écart
 // maximal est un demi-tick. On garde une marge de 0,01 tick pour l'arrondi.
+//
+// Plancher de round-trip : une partition passée par PhotoScore, exportée MIDI
+// puis réimportée dans une DAW (Pro Tools) ressort avec des triolets décalés de
+// ±12/13 ticks à 9600 ppq, soit 0,00135 beat : 25 fois un demi-tick. À ce
+// seuil, `detectArcs()` ne trouvait pas d'arc et les attaques s'empilaient sur
+// la grille binaire. 0,005 beat (1/200 de temps) absorbe cet artefact de
+// conversion, pas une imprecision d'interprétation : il reste 25 fois plus
+// serré qu'un 1/12 de temps et n'affecte que les divisions 3/5/7 arrondies au
+// tick (voir ROUNDED_DIVISIONS dans arcDetection.js).
+const MIDI_ROUNDTRIP_FLEX = 0.005;
+
 function importTolerance(conductor) {
   let tickBeat = 0;
   for (const mark of conductor?.measures ?? []) {
@@ -46,7 +57,7 @@ function importTolerance(conductor) {
       / ((Number(conductor?.ticksPerQuarter) || 480) * (Number(mark?.unitDen) || 1));
     if (Number.isFinite(scale) && scale > tickBeat) tickBeat = scale;
   }
-  return 0.51 * tickBeat;
+  return Math.max(0.51 * tickBeat, MIDI_ROUNDTRIP_FLEX);
 }
 
 // Une attaque est « gridable » si une grille binaire (2, 4 ou 8) la contient

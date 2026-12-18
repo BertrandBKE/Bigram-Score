@@ -1,11 +1,12 @@
 // Détection des arcs de division sur des attaques MIDI déjà converties en
 // beats rationnels. Par défaut la phase reste stricte : une division 2…7 doit
 // expliquer exactement toutes les attaques de la fenêtre. L'import MIDI passe
-// une tolérance d'un demi-tick pour absorber l'arrondi des tuplets impairs
-// écrits en ticks entiers (85/256 au lieu de 1/3) ; les appels directs gardent EPS.
+// une tolérance d'au moins un demi-tick, portée à 0,005 beat par le plancher de
+// round-trip MIDI, pour absorber l'arrondi des tuplets impairs écrits en ticks
+// entiers (85/256) et les décalages PhotoScore → DAW ; les appels directs gardent EPS.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=206';
-import { measureAt, measureStartBeat } from '../core/score.js?v=206';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=207';
+import { measureAt, measureStartBeat } from '../core/score.js?v=207';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram
@@ -156,7 +157,7 @@ function dominantTrack(notes) {
 
 export function detectArcs(notes, score, options = {}) {
   // Tolérance en beats : 0 par défaut, donc tous les appels existants restent
-  // exacts. Seul l'import MIDI la fixe à un demi-tick (voir smf.js).
+  // exacts. Seul l'import MIDI la fixe (demi-tick ou plancher 0,005, voir smf.js).
   const tolerance = Math.max(0, Number(options.tolerance) || 0);
   const seekEps = EPS + tolerance;
   const onsets = (notes ?? [])
