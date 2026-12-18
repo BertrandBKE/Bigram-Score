@@ -4,8 +4,8 @@
 // une tolérance d'un demi-tick pour absorber l'arrondi des tuplets impairs
 // écrits en ticks entiers (85/256 au lieu de 1/3) ; les appels directs gardent EPS.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=205';
-import { measureAt, measureStartBeat } from '../core/score.js?v=205';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=206';
+import { measureAt, measureStartBeat } from '../core/score.js?v=206';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram

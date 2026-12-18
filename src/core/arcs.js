@@ -15,7 +15,7 @@ import {
   GRID, MAX_FLOW_PAGES, COUPLED_SYSTEMS, systemRedYs,
   systemBounds, noteY, clampFlowBeat, splitFlow, splitCoupled,
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec
-} from './geometry.js?v=205';
+} from './geometry.js?v=206';
 
 // Un score porte son layout ; les fonctions d'arc acceptent aussi une spec
 // explicite. L'absence de layout signifie toujours le paysage historique.
