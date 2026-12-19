@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=207';
+} from './geometry.js?v=208';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
-  syncArcSegments, placeArcsNearNotes
-} from './arcs.js?v=207';
+  syncArcSegments, placeArcsNearNotes, arcContains
+} from './arcs.js?v=208';
 
 let nextId = 1;
 
@@ -67,12 +67,56 @@ export function formatBpm(value) {
   return String(clampTempo(value));
 }
 
+// Swing (v208) : réglage GLOBAL, non destructif. Il ne déplace aucune note
+// écrite : la grille, les arcs, les SOE et la sélection gardent leurs beats.
+// Seuls le séquenceur et l'export MIDI appliquent ce retard.
+export const SWING = Object.freeze({ min: 0, max: 100 });
+export function clampSwing(value) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.max(SWING.min, Math.min(SWING.max, n)) : 0;
+}
+
+const SWING_EPS = 1e-6;
+
+// Une note couverte par un arc de SA piste garde exactement son beat, bornes
+// comprises. Son chevron est lui aussi verrouillé : appelé avec la même valeur
+// pour l'attaque et la fin, ce garde-fou évite de décaler uniquement la fin.
+export function swingLocked(score, beat, trackId = null) {
+  if (!clampSwing(score?.swing) || !Number.isFinite(beat)) return false;
+  const track = trackId ?? score.activeTrackId ?? 1;
+  return (score.arcs ?? []).some(a =>
+    (a.trackId ?? 1) === track && arcContains(a, beat));
+}
+
+// Retard d'une subdivision paire dans une mesure X/2 ou X/4. Les subdivisions
+// impaires (1re, 3e…) et les positions qui ne tombent pas sur la grille restent
+// intactes. À 100 %, le retard vaut la moitié d'un pas : 0,5 → 0,75 en /2,
+// 0,25 → 0,375 et 0,75 → 0,875 en /4.
+export function swingDelay(score, beat, trackId = null, locked = false) {
+  const percent = clampSwing(score?.swing);
+  if (!percent || locked || !Number.isFinite(beat)
+      || swingLocked(score, beat, trackId)) return 0;
+  const mark = measureAt(score, beat);
+  const sub = Math.round(mark.subdivision);
+  if (sub !== 2 && sub !== 4) return 0;
+  const step = 1 / sub;
+  const raw = beat - mark.beat;
+  const index = Math.round(raw / step);
+  if (index % 2 === 0 || Math.abs(raw - index * step) > SWING_EPS) return 0;
+  return percent / 100 * step / 2;
+}
+
+export function swingBeat(score, beat, trackId = null, locked = false) {
+  const delay = swingDelay(score, beat, trackId, locked);
+  return delay ? beat + delay : beat;
+}
+
 export function createScore(laMidi = 69, bpm = 120, initialSound = 'piano') {
   return {
     version: 10, layout: 'landscape', laMidi, measures: defaultMeasures(),
     tempos: defaultTempos(bpm), tracks: initialTracks(initialSound).map(t =>
       ({ ...t, laMidi })),
-    notes: [], arcs: [], octaveSpans: [], activeTrackId: 1
+    notes: [], arcs: [], octaveSpans: [], activeTrackId: 1, swing: 0
   };
 }
 
@@ -1089,7 +1133,8 @@ export function cloneScore(score) {
     activeTrackId: score.activeTrackId ?? score.tracks?.[0]?.id ?? 1,
     notes: score.notes.map(n => ({ ...n })),
     arcs: cloneArcs(score.arcs),
-    octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s }))
+    octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s })),
+    swing: clampSwing(score.swing)
   };
 }
 
@@ -1107,6 +1152,7 @@ export function restoreScore(target, source) {
   // piste valide, mais les arcs multi-pistes restent sur la leur après undo.
   for (const arc of target.arcs) arc.trackId = validTrackId(target, arc.trackId);
   target.octaveSpans = (source.octaveSpans ?? []).map(s => ({ ...s }));
+  target.swing = clampSwing(source.swing);
   nextSpanId = Math.max(nextSpanId, ...target.octaveSpans.map(s => s.id + 1), 1);
   nextId = Math.max(nextId, ...source.notes.map(n => n.id + 1), 1);
 }
@@ -1122,7 +1168,8 @@ export function serialize(score) {
     tracks: score.tracks ?? defaultTracks(),
     notes: score.notes,
     arcs: score.arcs ?? [],
-    octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s }))
+    octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s })),
+    swing: clampSwing(score.swing)
   }, null, 2);
 }
 
@@ -1188,6 +1235,7 @@ export function parse(json) {
   const score = createScore(data.laMidi ?? 69);
   if (data.layout === 'portrait') score.layout = 'portrait';
   score.version = 10;
+  score.swing = clampSwing(data.swing);
   if (Array.isArray(data.measures) && data.measures.length) {
     score.measures = data.measures
       .filter(m => Number.isFinite(m.beats) && Number.isFinite(m.subdivision))

@@ -1,25 +1,25 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=207';
-import { createRenderer } from './render/renderer.js?v=207';
-import { createEditor } from './interaction/editor.js?v=207';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=207';
-import { createMixer } from './interaction/mixer.js?v=207';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey } from './interaction/shortcuts.js?v=207';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=208';
+import { createRenderer } from './render/renderer.js?v=208';
+import { createEditor } from './interaction/editor.js?v=208';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=208';
+import { createMixer } from './interaction/mixer.js?v=208';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey } from './interaction/shortcuts.js?v=208';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=207';
+} from './core/geometry.js?v=208';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
-  setTempoMark, removeTempoMark
-} from './core/score.js?v=207';
-import { ORIENTATIONS } from './core/arcs.js?v=207';
-import { arcIconMarkup } from './render/arcglyphs.js?v=207';
-import { printScore } from './render/pdfprint.js?v=207';
-import { createAudioEngine } from './midi/audio.js?v=207';
-import { createSequencer } from './midi/sequencer.js?v=207';
-import { importSmfProgressive } from './midi/smf.js?v=207';
-import { exportSmf } from './midi/exportsmf.js?v=207';
+  setTempoMark, removeTempoMark, clampSwing
+} from './core/score.js?v=208';
+import { ORIENTATIONS } from './core/arcs.js?v=208';
+import { arcIconMarkup } from './render/arcglyphs.js?v=208';
+import { printScore } from './render/pdfprint.js?v=208';
+import { createAudioEngine } from './midi/audio.js?v=208';
+import { createSequencer } from './midi/sequencer.js?v=208';
+import { importSmfProgressive } from './midi/smf.js?v=208';
+import { exportSmf } from './midi/exportsmf.js?v=208';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -57,6 +57,31 @@ const toolbar = document.querySelector('.toolbar') ?? document.body;
 if (pagePrevBtn) toolbar.insertBefore(layoutSwitch, pagePrevBtn);
 else toolbar.appendChild(layoutSwitch);
 const subdivBtn = document.getElementById('subdiv');
+// v208 : swing global, créé ici pour garder index.html intact. Ce n'est pas une
+// donnée de notation : le réglage ne crée pas de point d'annulation, il agit
+// seulement sur la lecture et l'export MIDI.
+const swingField = document.createElement('label');
+swingField.id = 'swing-field';
+swingField.className = 'field swing-field';
+swingField.title = 'Retarder les contretemps des mesures /2 et /4 à la lecture et à l’export MIDI';
+swingField.innerHTML = 'Swing <input id="swing-range" type="range" min="0" max="100"'
+  + ' step="1" value="0" aria-label="Swing, de 0 à 100 pour cent">'
+  + '<span id="swing-value">0 %</span>';
+if (playBtn) toolbar.insertBefore(swingField, playBtn.nextSibling);
+else toolbar.appendChild(swingField);
+const swingRange = swingField.querySelector('#swing-range');
+const swingValue = swingField.querySelector('#swing-value');
+function syncSwingControl() {
+  const value = clampSwing(score.swing);
+  if (Number(swingRange.value) !== value) swingRange.value = String(value);
+  swingValue.textContent = `${value} %`;
+}
+swingRange.addEventListener('input', () => {
+  score.swing = clampSwing(swingRange.value);
+  syncSwingControl();
+  if (sequencer) sequencer.refresh();
+  updateStatus();
+});
 // Boutons de repères créés ici pour garder index.html intact.
 const mkMarkBtn = (id, text, title) => {
   const b = document.createElement('button');
@@ -248,6 +273,7 @@ function syncArcMenu() {
 }
 
 function updateStatus() {
+  syncSwingControl();
   if ((score.layout ?? 'landscape') !== lastLayoutId) {
     lastLayoutId = score.layout ?? 'landscape';
     for (const btn of layoutSwitch.querySelectorAll('button[data-layout]')) {
@@ -702,7 +728,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=207`);
+      const response = await fetch(`${demoFixture.file}?v=208`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

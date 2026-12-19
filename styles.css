@@ -53,6 +53,12 @@ button.active {
   padding: 5px 6px; color: var(--text); font: inherit; font-size: 13px;
   background: rgba(255,255,255,.05); border: 1px solid var(--border); border-radius: 8px;
 }
+.swing-field input[type="range"] {
+  width: 92px; padding: 0; accent-color: var(--accent);
+}
+.swing-field #swing-value {
+  min-width: 32px; color: var(--text); font-variant-numeric: tabular-nums;
+}
 .arc-menu {
   display: inline-flex; align-items: center; gap: 9px;
   padding: 4px 9px; border: 1px solid var(--border); border-radius: 10px;

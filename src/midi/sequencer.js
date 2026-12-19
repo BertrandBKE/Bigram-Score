@@ -13,15 +13,15 @@
 // calculées depuis l'horloge audio, sans décalage arbitraire : la ligne et le
 // son arrivent ensemble même si la latence annoncée par le navigateur change.
 
-import { playBeatFor } from '../core/geometry.js?v=207';
+import { playBeatFor } from '../core/geometry.js?v=208';
 import {
   noteEnd, scoreLimit, scoreSpec, tempoAt, setTempoMark, TEMPO,
-  audibleTrackIds, trackSound,
+  audibleTrackIds, trackSound, measureAt, swingBeat, swingDelay, swingLocked,
   beginNoteCache, endNoteCache
-} from '../core/score.js?v=207';
+} from '../core/score.js?v=208';
 
 const playOf = (score, beat) => playBeatFor(beat, scoreSpec(score).beatsPerLine);
-import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=207';
+import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=208';
 
 // Assez pour absorber une frame sautée, sans programmer trop loin (un
 // changement de tempo ou de piste pendant la lecture reste réactif).
@@ -29,7 +29,16 @@ const SCHEDULE_AHEAD = 0.2;
 
 // Une note tient jusqu'à la prochaine note (toute hauteur), sauf chevron >.
 // Seules les pistes audibles sont jouées ; chaque événement porte le son de
-// sa piste pour que le moteur choisisse piano ou guitare.
+// sa piste pour que le moteur choisisse piano ou guitare. Le swing est appliqué
+// ici, donc lecture et export MIDI partagent exactement le même timing.
+// Plancher historique : 0,25 temps. Quand l'attaque est swinguée en X/4, il ne
+// reste que 0,125 temps avant le prochain temps : on abaisse seulement ce cas.
+function swungMinDuration(score, rawStart, rawEnd, track, locked) {
+  if (!swingDelay(score, rawStart, track, locked)) return 0.25;
+  const sub = Math.round(measureAt(score, rawStart).subdivision);
+  return Math.min(0.25, 1 / (2 * sub));
+}
+
 export function buildEvents(score, trackIds = null) {
   beginNoteCache(score);
   try {
@@ -38,17 +47,23 @@ export function buildEvents(score, trackIds = null) {
       .filter(n => audible.has(n.trackId ?? 1))
       .sort((a, b) => a.beat - b.beat || a.midi - b.midi);
     return notes.map(note => {
+      const track = note.trackId ?? 1;
+      const locked = swingLocked(score, note.beat, track);
+      const rawStart = note.beat;
+      const rawEnd = noteEnd(score, note);
       // Le beat est déjà un temps jouable : une note au beat 32 est attaquée
       // au début de la ligne suivante, sans décalage de colonne de barre.
-      const start = playOf(score, note.beat);
-      const duration = Math.max(0.25, playOf(score, noteEnd(score, note)) - start);
+      const start = playOf(score, swingBeat(score, rawStart, track, locked));
+      const end = playOf(score, swingBeat(score, rawEnd, track, locked));
+      const min = swungMinDuration(score, rawStart, rawEnd, track, locked);
+      const duration = Math.max(min, end - start);
       return {
         // Le SOE ne décale que l'écriture : sa ligne rouge a la même fréquence
         // que celle du système, donc le MIDI envoyé reste la note elle-même.
         id: note.id, midi: note.midi,
         start, duration,
-        end: start + duration, trackId: note.trackId ?? 1,
-        sound: trackSound(score, note.trackId ?? 1)
+        end: start + duration, trackId: track,
+        sound: trackSound(score, track)
       };
     });
   } finally {
@@ -64,8 +79,13 @@ export function stopBeatFor(score, trackIds = null) {
   if (!notes.length) return 0;
   let last = notes[0];
   for (const note of notes) if (note.beat > last.beat) last = note;
+  const track = last.trackId ?? 1;
+  const locked = swingLocked(score, last.beat, track);
   const hasEnd = Number.isFinite(last.endBeat) && last.endBeat > last.beat;
-  const end = hasEnd ? playOf(score, noteEnd(score, last)) : playOf(score, last.beat) + 1;
+  const start = playOf(score, swingBeat(score, last.beat, track, locked));
+  const end = hasEnd
+    ? playOf(score, swingBeat(score, noteEnd(score, last), track, locked))
+    : start + 1;
   const spec = scoreSpec(score);
   const cap = playBeatFor(Math.max(spec.pageBeats, scoreLimit(score)), spec.beatsPerLine);
   return Math.max(0, Math.min(cap, end));

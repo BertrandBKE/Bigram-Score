@@ -3,10 +3,10 @@
 // l'arc suit la largeur : les points de division gardent leur hauteur et leur
 // épaisseur d'origine, quelle que soit l'extension (aucune distorsion).
 
-import { ARC, arcSegments, arcDivisionPoints, isAbove } from '../core/arcs.js?v=207';
+import { ARC, arcSegments, arcDivisionPoints, isAbove } from '../core/arcs.js?v=208';
 import {
   GRID, PAGE_STEP, noteX, splitFlow, layoutSpec, systemRedYs, systemShiftY
-} from '../core/geometry.js?v=207';
+} from '../core/geometry.js?v=208';
 
 const fmt = v => Number(v).toFixed(4);
 
