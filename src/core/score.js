@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=208';
+} from './geometry.js?v=209';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains
-} from './arcs.js?v=208';
+} from './arcs.js?v=209';
 
 let nextId = 1;
 
@@ -90,8 +90,8 @@ export function swingLocked(score, beat, trackId = null) {
 
 // Retard d'une subdivision paire dans une mesure X/2 ou X/4. Les subdivisions
 // impaires (1re, 3e…) et les positions qui ne tombent pas sur la grille restent
-// intactes. À 100 %, le retard vaut la moitié d'un pas : 0,5 → 0,75 en /2,
-// 0,25 → 0,375 et 0,75 → 0,875 en /4.
+// intactes. À 100 %, le retard vaut un tiers de pas (cible triolet, rapport 2:1) :
+// 0,5 → 2/3 en /2, 0,25 → 1/3 et 0,75 → 5/6 en /4.
 export function swingDelay(score, beat, trackId = null, locked = false) {
   const percent = clampSwing(score?.swing);
   if (!percent || locked || !Number.isFinite(beat)
@@ -103,7 +103,7 @@ export function swingDelay(score, beat, trackId = null, locked = false) {
   const raw = beat - mark.beat;
   const index = Math.round(raw / step);
   if (index % 2 === 0 || Math.abs(raw - index * step) > SWING_EPS) return 0;
-  return percent / 100 * step / 2;
+  return percent / 100 * step / 3;
 }
 
 export function swingBeat(score, beat, trackId = null, locked = false) {

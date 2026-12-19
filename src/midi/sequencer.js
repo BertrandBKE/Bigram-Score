@@ -13,15 +13,15 @@
 // calculées depuis l'horloge audio, sans décalage arbitraire : la ligne et le
 // son arrivent ensemble même si la latence annoncée par le navigateur change.
 
-import { playBeatFor } from '../core/geometry.js?v=208';
+import { playBeatFor } from '../core/geometry.js?v=209';
 import {
   noteEnd, scoreLimit, scoreSpec, tempoAt, setTempoMark, TEMPO,
   audibleTrackIds, trackSound, measureAt, swingBeat, swingDelay, swingLocked,
   beginNoteCache, endNoteCache
-} from '../core/score.js?v=208';
+} from '../core/score.js?v=209';
 
 const playOf = (score, beat) => playBeatFor(beat, scoreSpec(score).beatsPerLine);
-import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=208';
+import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=209';
 
 // Assez pour absorber une frame sautée, sans programmer trop loin (un
 // changement de tempo ou de piste pendant la lecture reste réactif).
@@ -31,12 +31,14 @@ const SCHEDULE_AHEAD = 0.2;
 // Seules les pistes audibles sont jouées ; chaque événement porte le son de
 // sa piste pour que le moteur choisisse piano ou guitare. Le swing est appliqué
 // ici, donc lecture et export MIDI partagent exactement le même timing.
-// Plancher historique : 0,25 temps. Quand l'attaque est swinguée en X/4, il ne
-// reste que 0,125 temps avant le prochain temps : on abaisse seulement ce cas.
+// Plancher historique : 0,25 temps. Avec le swing triolet, le plus petit écart
+// swingué est 1/6 temps en /4 (1/3 en /2, donc le plancher 0,25 suffit) : on
+// n'abaisse que le cas qui en a besoin.
 function swungMinDuration(score, rawStart, rawEnd, track, locked) {
   if (!swingDelay(score, rawStart, track, locked)) return 0.25;
   const sub = Math.round(measureAt(score, rawStart).subdivision);
-  return Math.min(0.25, 1 / (2 * sub));
+  if (sub !== 2 && sub !== 4) return 0.25;
+  return Math.min(0.25, 2 / (3 * sub));
 }
 
 export function buildEvents(score, trackIds = null) {
