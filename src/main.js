@@ -1,25 +1,25 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=209';
-import { createRenderer } from './render/renderer.js?v=209';
-import { createEditor } from './interaction/editor.js?v=209';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=209';
-import { createMixer } from './interaction/mixer.js?v=209';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey } from './interaction/shortcuts.js?v=209';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=210';
+import { createRenderer } from './render/renderer.js?v=210';
+import { createEditor } from './interaction/editor.js?v=210';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=210';
+import { createMixer } from './interaction/mixer.js?v=210';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey } from './interaction/shortcuts.js?v=210';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=209';
+} from './core/geometry.js?v=210';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=209';
-import { ORIENTATIONS } from './core/arcs.js?v=209';
-import { arcIconMarkup } from './render/arcglyphs.js?v=209';
-import { printScore } from './render/pdfprint.js?v=209';
-import { createAudioEngine } from './midi/audio.js?v=209';
-import { createSequencer } from './midi/sequencer.js?v=209';
-import { importSmfProgressive } from './midi/smf.js?v=209';
-import { exportSmf } from './midi/exportsmf.js?v=209';
+} from './core/score.js?v=210';
+import { ORIENTATIONS } from './core/arcs.js?v=210';
+import { arcIconMarkup } from './render/arcglyphs.js?v=210';
+import { printScore } from './render/pdfprint.js?v=210';
+import { createAudioEngine } from './midi/audio.js?v=210';
+import { createSequencer } from './midi/sequencer.js?v=210';
+import { importSmfProgressive } from './midi/smf.js?v=210';
+import { exportSmf } from './midi/exportsmf.js?v=210';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -298,6 +298,10 @@ function updateStatus() {
   }
   const sel = editor.selection;
   const count = sel.notes.length + sel.ends.length;
+  const tempoSel = (sel.tempos ?? []).map(beat => {
+    const mark = (score.tempos ?? []).find(m => Math.abs((Number(m?.beat) || 0) - beat) < 1e-6);
+    return { beat, bpm: mark?.bpm };
+  });
   let base;
   if (sel.arcs.length) {
     const arc = score.arcs.find(a => a.id === sel.arcs[0]);
@@ -309,11 +313,17 @@ function updateStatus() {
   } else if (count === 1 && sel.ends.length) {
     const note = score.notes.find(n => n.id === sel.ends[0]);
     base = `${score.notes.length} notes · sélection : fin de ${note ? octaveName(note.midi) : '?'} · beat ${note?.endBeat ?? '?'}`;
-  } else if (count > 1) {
+  } else if (tempoSel.length === 1 && count === 0) {
+    const t = tempoSel[0];
+    base = `${score.notes.length} notes · sélection : BPM=${t.bpm ?? '?'} · beat ${displayTime(t.beat)}`;
+  } else if (tempoSel.length > 1 && count === 0) {
+    base = `${score.notes.length} notes · ${tempoSel.length} BPM sélectionnés`;
+  } else if (count > 1 || (count > 0 && tempoSel.length > 0)) {
     const parts = [];
     if (sel.notes.length) parts.push(`${sel.notes.length} note${sel.notes.length > 1 ? 's' : ''}`);
     if (sel.ends.length) parts.push(`${sel.ends.length} fin${sel.ends.length > 1 ? 's' : ''}`);
-    base = `${score.notes.length} notes · ${parts.join(' + ')} sélectionnées`;
+    if (tempoSel.length) parts.push(`${tempoSel.length} BPM`);
+    base = `${score.notes.length} notes · ${parts.join(' + ')} sélectionnés`;
   } else {
     const las = [...new Set((score.tracks ?? []).map(t =>
       t.laMidi ?? score.laMidi))].sort((a, b) => a - b);
@@ -728,7 +738,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=209`);
+      const response = await fetch(`${demoFixture.file}?v=210`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

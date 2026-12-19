@@ -6,23 +6,23 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=209';
+} from '../core/geometry.js?v=210';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
   resizeArcBeats, scoreLimit, scoreWriteLimit, clampNoteMidi,
   octaveShiftAtBeat, ensureOctaveSpan, syncOctaveSpans, removeOctaveSpan,
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
-  clampEndBeats, tempoAt, measureStartBeat, setTempoMark, formatBpm
-} from '../core/score.js?v=209';
+  clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm
+} from '../core/score.js?v=210';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=209';
+} from '../core/arcs.js?v=210';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=209';
+} from '../render/arcglyphs.js?v=210';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -190,10 +190,36 @@ export function createEditor({
     else selected.add(key);
   }
 
+  function selectedTempoBeats() {
+    const beats = [];
+    const seen = new Set();
+    for (const key of selected) {
+      if (!key.startsWith('t:')) continue;
+      const beat = Number(key.slice(2));
+      if (!Number.isFinite(beat)) continue;
+      const mark = (score.tempos ?? []).find(m => Math.abs((Number(m?.beat) || 0) - beat) < MARK_EPS);
+      if (!mark) continue;
+      const at = Number(mark.beat) || 0;
+      const k = at.toFixed(6);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      beats.push(at);
+    }
+    return beats.sort((a, b) => a - b);
+  }
+
   function pruneSelection() {
     const track = activeTrack();
     for (const key of [...selected]) {
-      if (key.startsWith('m:') || key.startsWith('t:')) continue; // libellés de repère
+      if (key.startsWith('m:')) continue; // libellé de mesure
+      if (key.startsWith('t:')) {
+        const beat = Number(key.slice(2));
+        if (!Number.isFinite(beat)
+            || !(score.tempos ?? []).some(m => Math.abs((Number(m?.beat) || 0) - beat) < MARK_EPS)) {
+          selected.delete(key);
+        }
+        continue;
+      }
       if (key.startsWith('a:')) {
         const arc = (score.arcs ?? []).find(a => a.id === Number(key.slice(2)));
         if (!arc || (arc.trackId ?? 1) !== track) selected.delete(key);
@@ -1357,6 +1383,13 @@ export function createEditor({
       pressMoved = false;
       const key = markTarget.type === 'tempo' ? `t:${markTarget.beat}` : `m:${markTarget.beat}`;
       const p = localPoint(event);
+      if (event.shiftKey && markTarget.type === 'tempo') {
+        pendingMarkDouble = null;
+        markDrag = null;
+        toggleKey(key);
+        refresh();
+        return;
+      }
       const same = pendingMarkDouble
         && pendingMarkDouble.key === key
         && pendingMarkDouble.pointerId === event.pointerId
@@ -2487,7 +2520,8 @@ export function createEditor({
       const ends = selectedIds('e:');
       const arcs = selectedIds('a:');
       const spans = selectedIds('s:');
-      if (!notes.length && !ends.length && !arcs.length && !spans.length) return;
+      const tempoBeats = selectedTempoBeats();
+      if (!notes.length && !ends.length && !arcs.length && !spans.length && !tempoBeats.length) return;
       event.preventDefault();
       checkpoint();
       notes.forEach(id => removeNote(score, id));
@@ -2496,6 +2530,7 @@ export function createEditor({
       });
       arcs.forEach(id => removeArc(score, id));
       spans.forEach(id => removeOctaveSpan(score, id));
+      tempoBeats.forEach(beat => removeTempoMark(score, beat));
       selected.clear(); clearHover();
       refresh();
     }
@@ -2578,7 +2613,8 @@ export function createEditor({
     },
     get selection() {
       return {
-        notes: selectedIds('n:'), ends: selectedIds('e:'), arcs: selectedIds('a:')
+        notes: selectedIds('n:'), ends: selectedIds('e:'), arcs: selectedIds('a:'),
+        tempos: selectedTempoBeats()
       };
     },
     copy() { return copyToClipboard(); },
