@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=211';
+} from './geometry.js?v=212';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains
-} from './arcs.js?v=211';
+} from './arcs.js?v=212';
 
 let nextId = 1;
 
@@ -65,6 +65,16 @@ export function clampTempo(value) {
 // Zéros inutiles retirés : 120 → « 120 », 96,5 → « 96.5 », 226,006 → « 226.01 ».
 export function formatBpm(value) {
   return String(clampTempo(value));
+}
+
+// Vélocité (v212) : les notes ont une vélocité MIDI 1…127, 100 par défaut.
+// Elle est optionnelle dans le JSON (omise quand elle vaut 100), donc le
+// schéma reste v10 et les scores historiques gardent exactement leur JSON.
+export const DEFAULT_VELOCITY = 100;
+export function clampVelocity(value) {
+  const vel = Number(value);
+  if (!Number.isFinite(vel)) return DEFAULT_VELOCITY;
+  return Math.max(1, Math.min(127, Math.round(vel)));
 }
 
 // Swing (v208) : réglage GLOBAL, non destructif. Il ne déplace aucune note
@@ -1077,7 +1087,8 @@ export function clampNoteMidi(score, midi, beat, trackId = null) {
     trackRegister(score, track));
 }
 
-export function addNote(score, midi, beat, endBeat = null, trackId = null) {
+export function addNote(score, midi, beat, endBeat = null, trackId = null,
+                        velocity = DEFAULT_VELOCITY) {
   const track = trackId == null
     ? validTrackId(score, score.activeTrackId ?? 1) : validTrackId(score, trackId);
   const note = {
@@ -1087,7 +1098,8 @@ export function addNote(score, midi, beat, endBeat = null, trackId = null) {
     // En collage, on préserve les beats relatifs du groupe sans re-snap.
     beat: score.__pasting
       ? clampFlowBeat(beat, scoreLimit(score, beat))
-      : snapToSubdivision(score, beat, track)
+      : snapToSubdivision(score, beat, track),
+    velocity: clampVelocity(velocity)
   };
   score.notes.push(note);
   addNoteToCache(score, note);
@@ -1166,7 +1178,11 @@ export function serialize(score) {
     measures: score.measures ?? defaultMeasures(),
     tempos: score.tempos ?? defaultTempos(),
     tracks: score.tracks ?? defaultTracks(),
-    notes: score.notes,
+    // v212 : la vélocité n'est écrite que si elle diffère du défaut, pour que
+    // les scores sans dynamique gardent exactement le même JSON qu'avant.
+    notes: (score.notes ?? []).map(({ velocity, ...note }) =>
+      Number.isFinite(velocity) && velocity !== DEFAULT_VELOCITY
+        ? { ...note, velocity } : note),
     arcs: score.arcs ?? [],
     octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s })),
     swing: clampSwing(score.swing)
@@ -1325,7 +1341,8 @@ export function parse(json) {
         id: nextId++,
         midi: clampNoteMidi(score, n.midi, beat, track),
         beat: snapToSubdivision(score, beat, track),
-        trackId: track
+        trackId: track,
+        velocity: clampVelocity(n.velocity)
       };
       score.notes.push(note);
       if (Number.isFinite(n.endBeat)) {

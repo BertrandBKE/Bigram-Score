@@ -4,14 +4,14 @@
 // la quarte. Le tempo MIDI (microsecondes par quarte) est converti dans cette
 // même unité, de sorte que la durée absolue soit exactement conservée.
 
-import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=211';
+import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=212';
 import {
-  addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark,
+  addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark, clampVelocity,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=211';
-import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=211';
-import { detectArcs, applyArcs } from './arcDetection.js?v=211';
+} from '../core/score.js?v=212';
+import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=212';
+import { detectArcs, applyArcs } from './arcDetection.js?v=212';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4
@@ -417,6 +417,7 @@ export function notesFromSmf(conductor) {
     endTick: end,
     beat: start.beat ?? tickToBeat(conductor, start.tick),
     endBeat: tickToBeat(conductor, end),
+    velocity: clampVelocity(start.velocity),
     tail
   });
 
@@ -617,7 +618,7 @@ function applyImportHeads(score, plan, made, from, to) {
   for (let i = from; i < to; i++) {
     const note = plan.notes[i];
     made[i] = addNote(score, note.midi,
-      projectWith(plan.playable, note.beat), null, note.trackId);
+      projectWith(plan.playable, note.beat), null, note.trackId, note.velocity);
   }
 }
 

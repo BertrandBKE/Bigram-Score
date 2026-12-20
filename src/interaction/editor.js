@@ -6,23 +6,24 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=211';
+} from '../core/geometry.js?v=212';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
   resizeArcBeats, scoreLimit, scoreWriteLimit, clampNoteMidi,
   octaveShiftAtBeat, ensureOctaveSpan, syncOctaveSpans, removeOctaveSpan,
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
-  clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm
-} from '../core/score.js?v=211';
+  clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
+  DEFAULT_VELOCITY
+} from '../core/score.js?v=212';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=211';
+} from '../core/arcs.js?v=212';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=211';
+} from '../render/arcglyphs.js?v=212';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -885,7 +886,8 @@ export function createEditor({
       const note = score.notes.find(n => n.id === id);
       return note ? {
         id, midi: note.midi, beat: note.beat,
-        endBeat: Number.isFinite(note.endBeat) ? note.endBeat : null
+        endBeat: Number.isFinite(note.endBeat) ? note.endBeat : null,
+        velocity: note.velocity ?? DEFAULT_VELOCITY
       } : null;
     }).filter(Boolean);
     const arcs = selectedIds('a:').map(id => {
@@ -923,7 +925,7 @@ export function createEditor({
       // Le drapeau évite le re-snap : les écarts relatifs du groupe sont
       // préservés, y compris dans un arc à division fine.
       const beat = wrapBeat(item.beat + delta);
-      const note = addNote(score, item.midi, beat);
+      const note = addNote(score, item.midi, beat, null, null, item.velocity);
       note.beat = beat;
       if (item.endBeat != null) {
         const end = wrapBeat(item.endBeat + delta);

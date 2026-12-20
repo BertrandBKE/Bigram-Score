@@ -13,15 +13,15 @@
 // calculées depuis l'horloge audio, sans décalage arbitraire : la ligne et le
 // son arrivent ensemble même si la latence annoncée par le navigateur change.
 
-import { playBeatFor } from '../core/geometry.js?v=211';
+import { playBeatFor } from '../core/geometry.js?v=212';
 import {
-  noteEnd, scoreLimit, scoreSpec, tempoAt, setTempoMark, TEMPO,
+  noteEnd, scoreLimit, scoreSpec, tempoAt, setTempoMark, TEMPO, DEFAULT_VELOCITY,
   audibleTrackIds, trackSound, measureAt, swingBeat, swingDelay, swingLocked,
   beginNoteCache, endNoteCache
-} from '../core/score.js?v=211';
+} from '../core/score.js?v=212';
 
 const playOf = (score, beat) => playBeatFor(beat, scoreSpec(score).beatsPerLine);
-import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=211';
+import { beatToSeconds, secondsToBeat } from '../core/tempo.js?v=212';
 
 // Assez pour absorber une frame sautée, sans programmer trop loin (un
 // changement de tempo ou de piste pendant la lecture reste réactif).
@@ -65,6 +65,7 @@ export function buildEvents(score, trackIds = null) {
         id: note.id, midi: note.midi,
         start, duration,
         end: start + duration, trackId: track,
+        velocity: note.velocity ?? DEFAULT_VELOCITY,
         sound: trackSound(score, track)
       };
     });
@@ -157,7 +158,8 @@ export function createSequencer({ score, audio, tempo = null,
       scheduled.add(ev.id);
       const when = startCtx + beatToSeconds(map, ev.start) - origin;
       const offWhen = startCtx + beatToSeconds(map, ev.end) - origin;
-      const voice = audio.noteOn(ev.midi, when, 100, ev.sound, ev.trackId);
+      const voice = audio.noteOn(ev.midi, when,
+        ev.velocity ?? DEFAULT_VELOCITY, ev.sound, ev.trackId);
       audio.noteOff(ev.midi, offWhen, voice);
     }
   }
