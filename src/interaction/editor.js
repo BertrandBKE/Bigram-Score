@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=210';
+} from '../core/geometry.js?v=211';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -14,15 +14,15 @@ import {
   octaveShiftAtBeat, ensureOctaveSpan, syncOctaveSpans, removeOctaveSpan,
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm
-} from '../core/score.js?v=210';
+} from '../core/score.js?v=211';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=210';
+} from '../core/arcs.js?v=211';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=210';
+} from '../render/arcglyphs.js?v=211';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -600,6 +600,32 @@ export function createEditor({
           && y1 <= number.y2 + shift.y && y2 >= number.y1 + shift.y) return true;
     }
     return false;
+  }
+
+  // Cadre Maj+glisser : les libellés BPM sont dessinés par page dans #measure,
+  // avec la même mise à l'échelle que les notes. Leur boîte locale getBBox()
+  // devient une boîte de flux en ajoutant le décalage de page ; le recouper
+  // avec le cadre suffit à les sélectionner. Le tempo est global (aucun filtre
+  // de piste). Le repère initial répété en tête de chaque page est exclu :
+  // un cadre qui englobe le haut de la page ne doit pas changer le tempo de
+  // base ; il reste supprimable par clic + Suppr comme les autres repères.
+  function tempoMarksInBox(x1, y1, x2, y2) {
+    const beats = new Set();
+    const nodes = svg.querySelectorAll(
+      '#measure [data-tempo-role="bpm"]:not([data-tempo-initial])');
+    for (const node of nodes) {
+      const beat = Number(node.dataset.tempoBeat);
+      if (!Number.isFinite(beat)) continue;
+      let box;
+      try { box = node.getBBox(); } catch (_) { continue; }
+      if (!(box.width > 0 || box.height > 0)) continue; // page masquée
+      const page = Number(node.closest('.page')?.dataset.page) || 0;
+      const shift = page * flowPageStep();
+      const bx1 = box.x, bx2 = box.x + box.width;
+      const by1 = box.y + shift, by2 = box.y + box.height + shift;
+      if (bx2 >= x1 && bx1 <= x2 && by2 >= y1 && by1 <= y2) beats.add(beat);
+    }
+    return [...beats].sort((a, b) => a - b);
   }
 
   // Préécoute au clic et à la saisie clavier : ni pendant un glisser, ni avec
@@ -2198,6 +2224,11 @@ export function createEditor({
         }
         for (const arc of (score.arcs ?? []).filter(a => (a.trackId ?? 1) === track)) {
           if (arcHitsBox(arc, x1, y1, x2, y2)) selected.add(`a:${arc.id}`);
+        }
+        // Les BPM sont globaux : le cadre les prend tous, quelle que soit la
+        // piste active, à l'exception du repère initial répété en tête de page.
+        for (const beat of tempoMarksInBox(x1, y1, x2, y2)) {
+          selected.add(`t:${beat}`);
         }
       } else {
         selected.clear();

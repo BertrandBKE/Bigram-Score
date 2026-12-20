@@ -6,11 +6,11 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=210';
+} from '../core/geometry.js?v=211';
 
-import { SYMBOLS } from './symbols.js?v=210';
-import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=210';
-import { arcMarkup } from './arcglyphs.js?v=210';
+import { SYMBOLS } from './symbols.js?v=211';
+import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=211';
+import { arcMarkup } from './arcglyphs.js?v=211';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -508,7 +508,8 @@ function measureMarkup(measure, tempo = 120, beat = 0, tempoBeat = beat,
       + `<text class="measure-subdivision${mSel}" data-measure-role="subdivision" data-measure-beat="${beat}" `
       + `x="${xSmall}" y="${yy}">${measure.subdivision}</text>`;
   const bpm = role === 'measure' ? ''
-    : `<text class="measure-tempo${tSel}" data-tempo-role="bpm" data-tempo-beat="${tempoBeat}" `
+    : `<text class="measure-tempo${tSel}" data-tempo-role="bpm" data-tempo-beat="${tempoBeat}"`
+      + (opts.initial ? ' data-tempo-initial="true"' : '') + ' '
       + `x="${xTempo}" y="${yTempo}">BPM=${formatBpm(tempo)}</text>`;
   return beats + bpm;
 }
@@ -526,7 +527,8 @@ function measureMarkupForPage(score, page, geom, selected = new Set()) {
     score.measures?.[0] ?? { beats: MEASURE.defaultBeats, subdivision: MEASURE.defaultSubdivision },
     score.tempos?.[0]?.bpm ?? 120,
     0, 0, null, 'all',
-    { measureMark: score.measures?.[0], tempoMark: score.tempos?.[0], selected, bounds }
+    { measureMark: score.measures?.[0], tempoMark: score.tempos?.[0], selected, bounds,
+      initial: true }
   );
   const extras = new Map();
   for (const mark of score.measures ?? []) {
