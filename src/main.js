@@ -1,25 +1,25 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=212';
-import { createRenderer } from './render/renderer.js?v=212';
-import { createEditor } from './interaction/editor.js?v=212';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=212';
-import { createMixer } from './interaction/mixer.js?v=212';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey } from './interaction/shortcuts.js?v=212';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=213';
+import { createRenderer } from './render/renderer.js?v=213';
+import { createEditor } from './interaction/editor.js?v=213';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=213';
+import { createMixer } from './interaction/mixer.js?v=213';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey } from './interaction/shortcuts.js?v=213';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=212';
+} from './core/geometry.js?v=213';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=212';
-import { ORIENTATIONS } from './core/arcs.js?v=212';
-import { arcIconMarkup } from './render/arcglyphs.js?v=212';
-import { printScore } from './render/pdfprint.js?v=212';
-import { createAudioEngine } from './midi/audio.js?v=212';
-import { createSequencer } from './midi/sequencer.js?v=212';
-import { importSmfProgressive } from './midi/smf.js?v=212';
-import { exportSmf } from './midi/exportsmf.js?v=212';
+} from './core/score.js?v=213';
+import { ORIENTATIONS } from './core/arcs.js?v=213';
+import { arcIconMarkup } from './render/arcglyphs.js?v=213';
+import { printScore } from './render/pdfprint.js?v=213';
+import { createAudioEngine } from './midi/audio.js?v=213';
+import { createSequencer } from './midi/sequencer.js?v=213';
+import { importSmfProgressive } from './midi/smf.js?v=213';
+import { exportSmf } from './midi/exportsmf.js?v=213';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -738,7 +738,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=212`);
+      const response = await fetch(`${demoFixture.file}?v=213`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

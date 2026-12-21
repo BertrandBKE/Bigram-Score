@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=212';
+} from '../core/geometry.js?v=213';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,15 +15,15 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=212';
+} from '../core/score.js?v=213';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=212';
+} from '../core/arcs.js?v=213';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=212';
+} from '../render/arcglyphs.js?v=213';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -1348,6 +1348,14 @@ export function createEditor({
 
   svg.addEventListener('pointerdown', event => {
     activeEditor = editorToken;
+    // Un contrôle de la barre d'outils / du mixer (curseur Swing, select…)
+    // peut garder le focus clavier ; comme le pointerdown sur la partition
+    // appelle preventDefault plus bas, le navigateur ne le retire pas. On le
+    // rend au score pour que Ctrl+A et les raccourcis ciblent la piste (sans
+    // toucher aux champs d'édition à l'intérieur du SVG).
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !svg.contains(focused)
+        && typeof focused.blur === 'function') focused.blur();
     ppHandled = false;
     // Ctrl/Cmd+clic : placer la PP sur la position cliquée, sans éditer la
     // note éventuellement dessous. Priorité sur la poignée, la mesure et le pan.
