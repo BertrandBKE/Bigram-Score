@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=213';
+} from '../core/geometry.js?v=214';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,15 +15,15 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=213';
+} from '../core/score.js?v=214';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=213';
+} from '../core/arcs.js?v=214';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=213';
+} from '../render/arcglyphs.js?v=214';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -69,6 +69,19 @@ export function createEditor({
     .some(name => event?.getModifierState?.(name) === true);
   const altDown = event => event?.altKey === true || altState(event);
   const altActive = event => !!(altDown(event) || altHeld);
+  // Contrôles sans saisie de texte : un raccourci de score doit pouvoir
+  // fonctionner même si le focus clavier traîne sur l'un d'eux (curseur Swing,
+  // liste de division, case du mixer, bouton…). Les champs texte gardent leur
+  // comportement natif.
+  const NON_TEXT_INPUT_TYPES = new Set([
+    'button', 'checkbox', 'color', 'file', 'image',
+    'radio', 'range', 'reset', 'submit'
+  ]);
+  const releaseFocus = () => {
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !svg.contains(focused)
+        && typeof focused.blur === 'function') focused.blur();
+  };
   const editorToken = {};     // identité de cet éditeur pour les raccourcis
   const undoStack = [];
   const redoStack = [];
@@ -1348,14 +1361,10 @@ export function createEditor({
 
   svg.addEventListener('pointerdown', event => {
     activeEditor = editorToken;
-    // Un contrôle de la barre d'outils / du mixer (curseur Swing, select…)
-    // peut garder le focus clavier ; comme le pointerdown sur la partition
-    // appelle preventDefault plus bas, le navigateur ne le retire pas. On le
-    // rend au score pour que Ctrl+A et les raccourcis ciblent la piste (sans
-    // toucher aux champs d'édition à l'intérieur du SVG).
-    const focused = document.activeElement;
-    if (focused && focused !== document.body && !svg.contains(focused)
-        && typeof focused.blur === 'function') focused.blur();
+    // Un contrôle de la barre d'outils / du mixer peut garder le focus clavier
+    // (le pointerdown appelle preventDefault plus bas) : on le rend au score.
+    // Les champs d'édition à l'intérieur du SVG ne sont jamais touchés.
+    releaseFocus();
     ppHandled = false;
     // Ctrl/Cmd+clic : placer la PP sur la position cliquée, sans éditer la
     // note éventuellement dessous. Priorité sur la poignée, la mesure et le pan.
@@ -2372,10 +2381,25 @@ export function createEditor({
   });
 
   window.addEventListener('keydown', event => {
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName ?? '')
-        || event.target?.isContentEditable === true) return;
+    // Une keyup Alt perdue ne doit pas laisser le verrou Alt bloquer Ctrl+A.
+    if (!altDown(event)) altHeld = false;
+    const target = event.target;
+    const tag = target?.tagName ?? '';
+    const textEntry = target?.isContentEditable === true || tag === 'TEXTAREA'
+      || (tag === 'INPUT'
+          && !NON_TEXT_INPUT_TYPES.has(String(target.type || 'text').toLowerCase()));
+    if (textEntry) return;
     if (event.defaultPrevented || activeEditor !== editorToken) return;
     const k = event.key.toLowerCase();
+    // Les contrôles sans saisie de texte gardent leurs touches natives
+    // (flèches, Espace, Entrée, frappe dans un select), mais les raccourcis
+    // du score passent quand même : le focus peut rester sur Swing ou un select.
+    const control = tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON';
+    const scoreChord = (event.ctrlKey || event.metaKey) && !altActive(event)
+      && ((k === 'a' && !event.shiftKey)
+          || k === 'z' || k === 'c' || k === 'x' || k === 'v');
+    if (control && !scoreChord) return;
+    if (control && scoreChord) releaseFocus();
     // Alt et AltGr partagent le même état : sans cette garde, AltGr+A
     // déclencherait "tout sélectionner" au lieu d'un outil ou d'une note.
     // Maj est exclu : Ctrl+Maj+A reste libre.

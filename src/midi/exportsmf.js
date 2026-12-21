@@ -1,9 +1,9 @@
 // Écriture SMF (v172) : convertit le score Bigram en fichier .mid type 1.
 // Le beat du score est déjà un temps musical continu ; on l'écrit en ticks
 // avec un PPQ de 840, divisible par toutes les subdivisions (≤ 8) et divisions (≤ 7).
-import { playBeatFor } from '../core/geometry.js?v=213';
-import { audibleTrackIds, scoreSpec, trackSound, DEFAULT_VELOCITY } from '../core/score.js?v=213';
-import { buildEvents } from './sequencer.js?v=213';
+import { playBeatFor } from '../core/geometry.js?v=214';
+import { audibleTrackIds, scoreSpec, trackSound, DEFAULT_VELOCITY } from '../core/score.js?v=214';
+import { buildEvents } from './sequencer.js?v=214';
 
 const PPQ = 840;
 const PROGRAMS = Object.freeze({ piano: 0, guitar: 24, violin: 40, contrabajo: 32 });
