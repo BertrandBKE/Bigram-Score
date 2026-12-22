@@ -6,11 +6,11 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=214';
+} from '../core/geometry.js?v=215';
 
-import { SYMBOLS } from './symbols.js?v=214';
-import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=214';
-import { arcMarkup } from './arcglyphs.js?v=214';
+import { SYMBOLS } from './symbols.js?v=215';
+import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=215';
+import { arcMarkup } from './arcglyphs.js?v=215';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -349,8 +349,12 @@ function buildBarNumbering(score, geom, pages = null) {
   return { bars, numberAt, startAt };
 }
 
-function barlinesMarkup(score, page, geom, numbering) {
-  let out = '';
+// Barres et numéros de mesure partagent le même calcul, mais vivent dans deux
+// calques : les barres sous #blanc (clipées entre les La), les chiffres dans
+// #bar-numbers au-dessus des bandes blanches (v215).
+function barMarkup(score, page, geom, numbering) {
+  let lines = '';
+  let numbers = '';
   const spec = specOf(geom);
   const info = numbering ?? buildBarNumbering(score, geom);
 
@@ -381,12 +385,20 @@ function barlinesMarkup(score, page, geom, numbering) {
       const number = info.bars[barIndex]?.number
         ?? info.numberAt(beat);
       barIndex += 1;
-      out += `<line class="barline" x1="${x}" y1="${y1}" x2="${x}" y2="${y2}"/>`
-        + `<text class="measure-number" data-number-beat="${beat}" `
+      lines += `<line class="barline" x1="${x}" y1="${y1}" x2="${x}" y2="${y2}"/>`;
+      numbers += `<text class="measure-number" data-number-beat="${beat}" `
         + `x="${x}" y="${(parseFloat(y1) - 1.8).toFixed(4)}">${number}</text>`;
     }
   }
-  return out;
+  return { lines, numbers };
+}
+
+function barlinesMarkup(score, page, geom, numbering) {
+  return barMarkup(score, page, geom, numbering).lines;
+}
+
+function barNumbersMarkup(score, page, geom, numbering) {
+  return barMarkup(score, page, geom, numbering).numbers;
 }
 
 function subdivisionsMarkup(score, page, geom) {
@@ -716,6 +728,7 @@ export function createRenderer(svg) {
     <g id="grid" aria-hidden="true">${gridMarkup()}</g>
     <g id="barlines" aria-hidden="true">${barlinesMarkup(DEFAULT_SCORE, 0, layoutInfo({ visibleTracks: [1] }))}</g>
     <g id="blanc" aria-hidden="true">${blancMarkup()}</g>
+    <g id="bar-numbers" aria-hidden="true">${barNumbersMarkup(DEFAULT_SCORE, 0, layoutInfo({ visibleTracks: [1] }))}</g>
     <g id="cursor-guide" aria-hidden="true" style="display:none">
       <line id="cursor-guide-line" x1="0" y1="0" x2="0" y2="0"/>
     </g>
@@ -758,6 +771,7 @@ export function createRenderer(svg) {
   const measureLayer = svg.querySelector('#measure');
   const labelsLayer = svg.querySelector('#track-labels');
   const barlinesLayer = svg.querySelector('#barlines');
+  const barNumbersLayer = svg.querySelector('#bar-numbers');
   const subdivisionsLayer = svg.querySelector('#subdivisions');
   const cursor = svg.querySelector('#cursor');
   const cursorLines = [...svg.querySelectorAll('#cursor .cursor-line')];
@@ -848,7 +862,8 @@ export function createRenderer(svg) {
       return;
     }
     for (const layer of [sheetsLayer, numbersLayer, gridLayer, blancLayer,
-      measureLayer, labelsLayer, barlinesLayer, subdivisionsLayer, ghostLayer]) {
+      barNumbersLayer, measureLayer, labelsLayer, barlinesLayer,
+      subdivisionsLayer, ghostLayer]) {
       for (const g of layer.querySelectorAll(':scope > .page[data-page]')) {
         g.classList.toggle('off-window', !keep.has(Number(g.dataset.page)));
       }
@@ -912,8 +927,12 @@ export function createRenderer(svg) {
       }
       labelsLayer.innerHTML = pagesMarkup(matrixPages,
         () => trackLabelsMarkup(score, geom), viewTransform, geom.pageHeight);
+      const barPages = Array.from({ length: matrixPages }, (_, p) =>
+        barMarkup(score, p, geom, currentNumbering));
       barlinesLayer.innerHTML = pagesMarkup(matrixPages,
-        p => barlinesMarkup(score, p, geom, currentNumbering), viewTransform, geom.pageHeight);
+        p => barPages[p].lines, viewTransform, geom.pageHeight);
+      barNumbersLayer.innerHTML = pagesMarkup(matrixPages,
+        p => barPages[p].numbers, viewTransform, geom.pageHeight);
       subdivisionsLayer.innerHTML = pagesMarkup(matrixPages,
         p => subdivisionsMarkup(score, p, geom), viewTransform, geom.pageHeight);
       arcsLayer.innerHTML = visibleArcs.map(arc =>
@@ -1182,7 +1201,7 @@ export function createRenderer(svg) {
     },
 
     setMeasureNumbersVisible(visible) {
-      barlinesLayer.classList.toggle('show-measure-numbers', !!visible);
+      barNumbersLayer.classList.toggle('show-measure-numbers', !!visible);
     },
 
     setPageNumbersVisible(visible) {

@@ -20,7 +20,7 @@ import {
   PIANO_SPEC, PIANO_PORTRAIT_SPEC, PIANO_PORTRAIT_SYSTEMS,
   PIANO_OCTAVES, PIANO_SYSTEM_HEIGHT, REGISTER_PIANO, CURSOR_LINE,
   systemTopY, systemShiftY
-} from './src/core/geometry.js?v=214';
+} from './src/core/geometry.js?v=215';
 import {
   createScore, addNote, moveNote, removeNote, cloneScore, restoreScore, serialize, parse,
   clampSwing, swingDelay, swingBeat, swingLocked,
@@ -36,40 +36,40 @@ import {
   octaveShiftAtBeat, clampNoteMidi, addOctaveSpan, removeOctaveSpan,
   resizeOctaveSpan, syncOctaveSpans, ensureOctaveSpan, systemEndBeat,
   reflowTrackRegister, LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
-} from './src/core/score.js?v=214';
-import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=214';
+} from './src/core/score.js?v=215';
+import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=215';
 import {
   ARC, ORIENTATIONS, createArc, removeArc, arcConflict, arcContains, isAbove,
   arcDivisionPoints, arcSegments, innermostArc, activeDivisionAt,
   snapToArc, syncArcSegments, setArcOrientation
-} from './src/core/arcs.js?v=214';
-import { createRenderer } from './src/render/renderer.js?v=214';
-import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=214';
+} from './src/core/arcs.js?v=215';
+import { createRenderer } from './src/render/renderer.js?v=215';
+import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=215';
 import {
   arcIconMarkup, arcMarkup, curveY, arcNumberBase, arcNumberRect, arcSegmentSelectionGeometry,
   ARC_NUMBER_GAP
-} from './src/render/arcglyphs.js?v=214';
-import { createEditor } from './src/interaction/editor.js?v=214';
+} from './src/render/arcglyphs.js?v=215';
+import { createEditor } from './src/interaction/editor.js?v=215';
 import {
   createZoom, viewFor, focusCenter, BUTTON_STEP, MIN_ZOOM, MAX_ZOOM, EDIT_ZOOM
-} from './src/interaction/zoom.js?v=214';
-import { createMixer } from './src/interaction/mixer.js?v=214';
+} from './src/interaction/zoom.js?v=215';
+import { createMixer } from './src/interaction/mixer.js?v=215';
 import {
   bindPlayShortcut, isPlayKey, bindPageNavigation, isPageKey,
   bindEnterShortcut, isEnterKey,
   bindToolShortcut, isEndToolKey, isArcToolKey
-} from './src/interaction/shortcuts.js?v=214';
-import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=214';
+} from './src/interaction/shortcuts.js?v=215';
+import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=215';
 import {
   createAudioEngine, SOUND_NAMES, soundLabel, playedMidi,
   PLAY_OCTAVE_SHIFT, PLAY_OCTAVE_SHIFTS
-} from './src/midi/audio.js?v=214';
+} from './src/midi/audio.js?v=215';
 import {
   parseSmf, tickToBeat, applyConductor, notesFromSmf, importSmf,
   importSmfProgressive, subdivisionFromOnsets
-} from './src/midi/smf.js?v=214';
-import { detectArcs, applyArcs } from './src/midi/arcDetection.js?v=214';
-import { exportSmf } from './src/midi/exportsmf.js?v=214';
+} from './src/midi/smf.js?v=215';
+import { detectArcs, applyArcs } from './src/midi/arcDetection.js?v=215';
+import { exportSmf } from './src/midi/exportsmf.js?v=215';
 
 const out = document.getElementById('out');
 const _params = new URLSearchParams(location.search);
@@ -917,7 +917,7 @@ const dashCenters = dashEls.map(l => (Number(l.getAttribute('y1')) + Number(l.ge
 ok('aucun tiret sur les lignes rouges de frontière',
   dashCenters.every(y => SYSTEM_RED_YS.every(red => Math.abs(y - red) > 1e-3)),
   dashCenters.filter(y => SYSTEM_RED_YS.some(red => Math.abs(y - red) <= 1e-3)).slice(0, 5));
-const cssSource = await fetch('./styles.css?v=214').then(response => response.text());
+const cssSource = await fetch('./styles.css?v=215').then(response => response.text());
 ok('tirets intermédiaires : hauteur 1,2 et trait 0,75',
   dashEls.every(l => near(Number(l.getAttribute('y2')) - Number(l.getAttribute('y1')), 1.2, 1e-3))
   && cssSource.includes('.subdiv-dash { stroke: rgba(0,0,0,.6); stroke-width: .75;'),
@@ -1438,7 +1438,7 @@ const m9Score = createScore(69);
 setMeasure(m9Score, 0, 4, 2);
 setMeasure(m9Score, 32, 3, 2); // mesure 9 = début du système 2
 m9Renderer.render(m9Score);
-const m9Beats = [...m9Svg.querySelectorAll('#barlines .measure-number')]
+const m9Beats = [...m9Svg.querySelectorAll('#bar-numbers .measure-number')]
   .map(t => ({ beat: Number(t.getAttribute('data-number-beat')), n: t.textContent }));
 ok('repère 3/2 à la mesure 9 : barre sur la PP (32), pas un temps après',
   m9Beats.some(b => b.beat === 32 && b.n === '9')
@@ -1459,7 +1459,7 @@ const m8Score = createScore(69);
 setMeasure(m8Score, 0, 4, 2);
 setMeasure(m8Score, 28, 3, 2); // mesure 8 = beat 28
 m8Renderer.render(m8Score);
-const m8Beats = [...m8Svg.querySelectorAll('#barlines .measure-number')]
+const m8Beats = [...m8Svg.querySelectorAll('#bar-numbers .measure-number')]
   .map(t => ({ beat: Number(t.getAttribute('data-number-beat')), n: t.textContent }));
 ok('repère 3/2 à la mesure 8 : la grille continue au saut de ligne (3 temps réels)',
   m8Beats.some(b => b.beat === 28 && b.n === '8')
@@ -1480,19 +1480,19 @@ const numScore = createScore(69);
 setMeasure(numScore, 0, 6, 2);
 addNote(numScore, 69, 246);
 numRenderer.render(numScore);
-const numTexts = [...numSvg.querySelectorAll('#barlines .measure-number')];
+const numTexts = [...numSvg.querySelectorAll('#bar-numbers .measure-number')];
 const num42 = numTexts.find(t => t.textContent === '42');
 ok('numéros de mesure rendus, masqués par défaut',
   numTexts.length > 0 && !!num42
-  && !numSvg.querySelector('#barlines').classList.contains('show-measure-numbers'),
+  && !numSvg.querySelector('#bar-numbers').classList.contains('show-measure-numbers'),
   { count: numTexts.length, at42: num42?.getAttribute('data-number-beat') });
 numRenderer.setMeasureNumbersVisible(true);
 ok('option № Mesure active l’affichage',
-  numSvg.querySelector('#barlines').classList.contains('show-measure-numbers'),
+  numSvg.querySelector('#bar-numbers').classList.contains('show-measure-numbers'),
   num42?.textContent);
 numRenderer.setMeasureNumbersVisible(false);
 ok('option № Mesure se désactive',
-  !numSvg.querySelector('#barlines').classList.contains('show-measure-numbers'),
+  !numSvg.querySelector('#bar-numbers').classList.contains('show-measure-numbers'),
   num42?.textContent);
 
 ok('sélection marquée', svg.querySelectorAll('#notes .note.selected').length === 1, svg.querySelectorAll('#notes .note.selected').length);
@@ -3752,7 +3752,7 @@ const trackedVoice = engine.noteOn(69, null, 100, 'piano', 2);
 ok('noteOn étiquette la voix avec la piste pour son bus de volume',
   trackedVoice?.trackId === 2, trackedVoice && { trackId: trackedVoice.trackId });
 engine.noteOff(69, null, trackedVoice);
-const mainSource = await fetch('./src/main.js?v=214').then(response => response.text());
+const mainSource = await fetch('./src/main.js?v=215').then(response => response.text());
 const v137BeatL = 57;
 const v137BeatP = convertLayoutBeat(v137BeatL, PIANO_SPEC, PIANO_PORTRAIT_SPEC);
 const v137Back = convertLayoutBeat(v137BeatP, PIANO_PORTRAIT_SPEC, PIANO_SPEC);
@@ -3763,14 +3763,14 @@ ok('mixer principal relié au moteur audio pour les faders',
   /createMixer\(\{[^}]*\baudio,\s*onChange/.test(mainSource),
   mainSource.slice(mainSource.indexOf('createMixer({'),
     mainSource.indexOf('createMixer({') + 120));
-const indexSource = await fetch('./index.html?v=214').then(response => response.text());
-const editorSource = await fetch('./src/interaction/editor.js?v=214').then(response => response.text());
-const geometrySource = await fetch('./src/core/geometry.js?v=214').then(response => response.text());
-const arcsSource = await fetch('./src/core/arcs.js?v=214').then(response => response.text());
+const indexSource = await fetch('./index.html?v=215').then(response => response.text());
+const editorSource = await fetch('./src/interaction/editor.js?v=215').then(response => response.text());
+const geometrySource = await fetch('./src/core/geometry.js?v=215').then(response => response.text());
+const arcsSource = await fetch('./src/core/arcs.js?v=215').then(response => response.text());
 ok('aucune confirmation d’arc dans le code',
   !mainSource.includes('window.confirm') && !editorSource.includes('window.confirm'),
   [mainSource.includes('window.confirm'), editorSource.includes('window.confirm')]);
-const arcCssSource = await fetch('./styles.css?v=214').then(response => response.text());
+const arcCssSource = await fetch('./styles.css?v=215').then(response => response.text());
 ok('icônes compactes sur fond papier contrasté, sans libellé',
   /\.arc-orient button\s*\{[^}]*background:\s*#f4f1e8/.test(arcCssSource)
   && /\.arc-orient button\s*\{[^}]*min-width:\s*36px/.test(arcCssSource)
@@ -5028,7 +5028,7 @@ const surfaceRenderer = createRenderer(surfaceSvg);
 const surfaceScore = createScore(69);
 addNote(surfaceScore, 69, 170);
 surfaceRenderer.render(surfaceScore);
-const surfaceSource = await fetch('./src/render/renderer.js?v=214').then(r => r.text());
+const surfaceSource = await fetch('./src/render/renderer.js?v=215').then(r => r.text());
 ok('surface métal : motif bleu périodique, sans filtre coûteux',
   !!surfaceSvg.querySelector('#bigram-metal #metal-blue')
   && !!surfaceSvg.querySelector('#bigram-metal #metal-sheen')
@@ -5119,7 +5119,7 @@ surfaceRenderer.setPageNumbersVisible(true);
 ok('option № Page : visible sans toucher aux numéros de mesure',
   surfaceNumbersLayer.classList.contains('show-page-numbers')
   && cssSource.includes('#page-numbers.show-page-numbers .page-number { visibility: visible; }')
-  && !surfaceSvg.querySelector('#barlines').classList.contains('show-measure-numbers'));
+  && !surfaceSvg.querySelector('#bar-numbers').classList.contains('show-measure-numbers'));
 surfaceRenderer.setPageNumbersVisible(false);
 ok('numéros de page re-masqués sans modifier le score',
   !surfaceNumbersLayer.classList.contains('show-page-numbers')
@@ -5880,8 +5880,8 @@ ok('libellés en noir, sans point ni rectangle',
     && getComputedStyle(g.querySelector('.track-label-name')).fill === 'rgb(0, 0, 0)'),
   labelGroups.map(g => g.querySelector('.track-label-name')?.outerHTML));
 const [labelRendererSource, labelMixerSource] = await Promise.all([
-  fetch('./src/render/renderer.js?v=214').then(r => r.text()),
-  fetch('./src/interaction/mixer.js?v=214').then(r => r.text())
+  fetch('./src/render/renderer.js?v=215').then(r => r.text()),
+  fetch('./src/interaction/mixer.js?v=215').then(r => r.text())
 ]);
 ok('nom de piste : 24 caractères max, deux lignes sur l’espace central',
   labelRendererSource.includes('.slice(0, 24)')
@@ -6440,7 +6440,7 @@ ok('paysage : setPage recadre la page avec le ratio de fenêtre',
   && near(frameLandscapeBox[2], VIEW.width, 1e-6)
   && near(frameLandscapeBox[3], VIEW.width * 400 / 595.28, 1e-3),
   frameLandscapeBox);
-const zoomSource = await fetch('./src/interaction/zoom.js?v=214')
+const zoomSource = await fetch('./src/interaction/zoom.js?v=215')
   .then(response => response.text());
 ok('zoom : ratio de fenêtre et alignTopY présents',
   zoomSource.includes('viewportAspect')
@@ -7136,7 +7136,7 @@ midBarSvg.setAttribute('height', String(VIEW.height));
 document.body.appendChild(midBarSvg);
 const midBarRenderer = createRenderer(midBarSvg);
 midBarRenderer.render(midBarScore);
-const midBarNumsAll = [...midBarSvg.querySelectorAll('#barlines [data-number-beat]')]
+const midBarNumsAll = [...midBarSvg.querySelectorAll('#bar-numbers [data-number-beat]')]
   .filter(t => near(Number(t.getAttribute('y')), laY(0) - 1.8, 1e-3))
   .map(t => ({ beat: Number(t.dataset.numberBeat), n: t.textContent, x: Number(t.getAttribute('x')) }));
 const midBarNums = midBarNumsAll.filter(v => v.beat < 33);
@@ -7388,7 +7388,7 @@ ok('v202 : triolet à cheval sur la barre conservé',
   v202TripletArcs.map(a => [a.startBeat, a.endBeat, a.division]));
 
 // --- Import du premier exemple réel (fichier monophonie simple) ------------
-const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=214');
+const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=215');
 ok('fixture MIDI servie en HTTP', fixtureResponse.ok, fixtureResponse.status);
 const fixtureBytes = new Uint8Array(await fixtureResponse.arrayBuffer());
 const fixtureConductor = parseSmf(fixtureBytes);
@@ -7476,7 +7476,7 @@ fixtureRenderer.render(fixtureScore);
 ok('rendu de la fixture : 430 têtes visibles',
   fixtureSvg.querySelectorAll('#notes .note').length === 430,
   fixtureSvg.querySelectorAll('#notes .note').length);
-const mainJsSource = await fetch('./src/main.js?v=214').then(r => r.text());
+const mainJsSource = await fetch('./src/main.js?v=215').then(r => r.text());
 ok('main.js câble les cinq modes démo MIDI sans bouton',
   mainJsSource.includes('DEMO_MIDI')
   && mainJsSource.includes("URLSearchParams(location.search).get('demo')")
@@ -7490,7 +7490,7 @@ ok('main.js câble les cinq modes démo MIDI sans bouton',
 if (FAST) {
   skip('fixture Cuadritone 2 (631 notes, lourd)');
 } else {
-  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=214');
+  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=215');
   ok('fixture Cuadritone 2 servie en HTTP', cu2Response.ok, cu2Response.status);
   const cu2Bytes = new Uint8Array(await cu2Response.arrayBuffer());
   const cu2Conductor = parseSmf(cu2Bytes);
@@ -7553,7 +7553,7 @@ ok('subdivision bornée : triolets et attaque unique gardent la base',
   { triplet: subdivisionFromOnsets([{ beat: 1 / 3 }, { beat: 2 / 3 }]) });
 
 // --- Exemple au tempo et à l'unité différents : Acuarela do Brasil ----------
-const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=214');
+const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=215');
 ok('fixture Acuarela servie en HTTP', acResponse.ok, acResponse.status);
 const acBytes = new Uint8Array(await acResponse.arrayBuffer());
 const acConductor = parseSmf(acBytes);
@@ -7619,7 +7619,7 @@ ok('aller-retour JSON conserve les 163 notes importées',
   { count: acRoundtrip.notes.length, last: acRoundtrip.notes.at(-1) });
 
 // --- Exp Chain 1 : vrai multipiste, mesure 4/2 à 226 bpm -------------------
-const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=214');
+const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=215');
 ok('fixture Exp Chain 1 servie en HTTP', exResponse.ok, exResponse.status);
 const exBytes = new Uint8Array(await exResponse.arrayBuffer());
 const exConductor = parseSmf(exBytes);
@@ -8293,10 +8293,10 @@ ok('v132 : import progressif en lots de 500, têtes puis fins',
 
 const [v132SmfSource, v132SeqSource, v132ScoreSource, v132MainSource]
   = await Promise.all([
-  fetch('./src/midi/smf.js?v=214').then(r => r.text()),
-  fetch('./src/midi/sequencer.js?v=214').then(r => r.text()),
-  fetch('./src/core/score.js?v=214').then(r => r.text()),
-  fetch('./src/main.js?v=214').then(r => r.text())
+  fetch('./src/midi/smf.js?v=215').then(r => r.text()),
+  fetch('./src/midi/sequencer.js?v=215').then(r => r.text()),
+  fetch('./src/core/score.js?v=215').then(r => r.text()),
+  fetch('./src/main.js?v=215').then(r => r.text())
 ]);
 ok('v132 : index de notes partagé par import et lecture',
   v132ScoreSource.includes('beginNoteCache')
@@ -8310,13 +8310,13 @@ ok('v132 : index de notes partagé par import et lecture',
 
 
 // --- v133 : Beethoven en fixture de démonstration ---------------------------
-const v133MainSource = await fetch('./src/main.js?v=214').then(r => r.text());
+const v133MainSource = await fetch('./src/main.js?v=215').then(r => r.text());
 let v133BeethovenBytes = null;
 let v133BeethovenScore = null;
 if (FAST) {
   skip('fixture Beethoven (1256 notes, lourd)');
 } else {
-  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=214');
+  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=215');
   ok('fixture Beethoven servie en HTTP', v133BeethovenResponse.ok,
     v133BeethovenResponse.status);
   v133BeethovenBytes = new Uint8Array(await v133BeethovenResponse.arrayBuffer());
@@ -8412,8 +8412,8 @@ if (FAST) {
 }
 
 const [v135SmfSource, v135ArcSource] = await Promise.all([
-  fetch('./src/midi/smf.js?v=214').then(r => r.text()),
-  fetch('./src/midi/arcDetection.js?v=214').then(r => r.text())
+  fetch('./src/midi/smf.js?v=215').then(r => r.text()),
+  fetch('./src/midi/arcDetection.js?v=215').then(r => r.text())
 ]);
 ok('v135 : arcs avant les notes, fins snappées, recherche par cases occupées',
   v135SmfSource.includes('applyArcs(score, conductor.noteEvents')
@@ -8483,8 +8483,8 @@ if (FAST) {
 }
 
 const [v135CoreArcSource, v135ScoreSource] = await Promise.all([
-  fetch('./src/core/arcs.js?v=214').then(r => r.text()),
-  fetch('./src/core/score.js?v=214').then(r => r.text())
+  fetch('./src/core/arcs.js?v=215').then(r => r.text()),
+  fetch('./src/core/score.js?v=215').then(r => r.text())
 ]);
 ok('v135 : arcs reconstruits dans la spec du score et plus large gagne',
   v135ArcSource.includes('_rank: [n, -(B - A), A]')
@@ -8746,7 +8746,7 @@ let v140Bytes = null;
 if (FAST) {
   skip('v152 : fixture Beethoven violon/SOE (lourd)');
 } else {
-  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=214');
+  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=215');
   ok('v152 : fixture Beethoven servie en HTTP', v140FixtureResponse.ok,
     v140FixtureResponse.status);
   v140Bytes = new Uint8Array(await v140FixtureResponse.arrayBuffer());
@@ -8865,8 +8865,8 @@ if (FAST) {
 
 }
 
-const v140MixerSource = await fetch('./src/interaction/mixer.js?v=214').then(r => r.text());
-const v140SmfSource = await fetch('./src/midi/smf.js?v=214').then(r => r.text());
+const v140MixerSource = await fetch('./src/interaction/mixer.js?v=215').then(r => r.text());
+const v140SmfSource = await fetch('./src/midi/smf.js?v=215').then(r => r.text());
 ok('v152 : mixer et import recentrent la piste quand le son change',
   v140MixerSource.includes('reflowTrackRegister(score, track.id)')
   && v140SmfSource.includes('reflowTrackRegister(score, track.id, items)')
@@ -9158,7 +9158,7 @@ const v170Portrait = buildPrintPages(v170PdfSvg, {
 ok('v170 : le portrait inverse les dimensions A4',
   near(v170Portrait.widthMm, 210, 0.1) && near(v170Portrait.heightMm, 297, 0.1),
   [v170Portrait.widthMm, v170Portrait.heightMm]);
-const v170PdfSource = await fetch('./src/render/pdfprint.js?v=214').then(r => r.text());
+const v170PdfSource = await fetch('./src/render/pdfprint.js?v=215').then(r => r.text());
 const v170NativePrint = window.print;
 let v170PrintCalls = 0;
 window.print = () => { v170PrintCalls++; };
@@ -9225,13 +9225,13 @@ ok('v171 : couleurs propres conservées pour les arcs et la SOE',
   v171Colors.span === 'rgb(237, 32, 36)'
   && v171Colors.arc === 'rgb(37, 99, 235)',
   v171Colors);
-const v171CssSource = await fetch('./styles.css?v=214').then(r => r.text());
+const v171CssSource = await fetch('./styles.css?v=215').then(r => r.text());
 v171ColorPrint.container.remove();
 v171ColorSvg.remove();
 v171Style.remove();
 
 // --- v172 : import/export MIDI ---------------------------------------------
-const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=214').then(r => r.text());
+const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=215').then(r => r.text());
 
 const v172Score = createScore(69);
 const v172PianoA = addNote(v172Score, 69, 0);
@@ -9293,8 +9293,8 @@ ok('v172 : réimport du .mid exporté retrouve hauteurs et beats de lecture',
     expected: v172Expected.map(e => [e.midi, e.start]) });
 
 // --- v204 : La central par piste, registre entendu sans déplacement --------
-const v204ScoreSource = await fetch('./src/core/score.js?v=214').then(r => r.text());
-const v204MixerSource = await fetch('./src/interaction/mixer.js?v=214').then(r => r.text());
+const v204ScoreSource = await fetch('./src/core/score.js?v=215').then(r => r.text());
+const v204MixerSource = await fetch('./src/interaction/mixer.js?v=215').then(r => r.text());
 
 ok('v204 : le cœur et le mixer exposent le réglage de La central',
   v204ScoreSource.includes('export function setTrackCentralLa')
@@ -9895,10 +9895,10 @@ function v209Events(score) {
     trackId: e.trackId
   }));
 }
-const v209ScoreSource = await fetch('./src/core/score.js?v=214').then(r => r.text());
-const v209SeqSource = await fetch('./src/midi/sequencer.js?v=214').then(r => r.text());
-const v209MainSource = await fetch('./src/main.js?v=214').then(r => r.text());
-const v209CssSource = await fetch('./styles.css?v=214').then(r => r.text());
+const v209ScoreSource = await fetch('./src/core/score.js?v=215').then(r => r.text());
+const v209SeqSource = await fetch('./src/midi/sequencer.js?v=215').then(r => r.text());
+const v209MainSource = await fetch('./src/main.js?v=215').then(r => r.text());
+const v209CssSource = await fetch('./styles.css?v=215').then(r => r.text());
 ok('v209 : swing partagé entre le cœur et le séquenceur',
   v209ScoreSource.includes('export function clampSwing')
   && v209ScoreSource.includes('export function swingBeat')
@@ -10091,6 +10091,83 @@ const v209OnTimes = v209Audio.log.filter(x => x[0] === 'on').map(x => x[2]);
 ok('v209 : le séquenceur programme l’attaque swinguée, pas l’attaque écrite',
   v209OnTimes.length === 2 && near(v209OnTimes[0], 0, 1e-9)
   && near(v209OnTimes[1], (2 / 3) * 0.5, 1e-9), v209OnTimes);
+
+// --- v215 : bandes à 0,75, numéros de mesure au-dessus des bandes ----------
+ok('v215 : opacité des bandes blanches à 0,75',
+  BLANC.opacity === 0.75
+  && bandes.every(el => Number(el.getAttribute('opacity')) === 0.75),
+  [BLANC.opacity, bandes.map(el => el.getAttribute('opacity'))]);
+ok('v215 : CSS des numéros rattachée à #bar-numbers, non interactive',
+  cssSource.includes('#bar-numbers { pointer-events: none; }')
+  && /#bar-numbers\.show-measure-numbers \.measure-number \{\s*visibility: visible;\s*\}/.test(cssSource)
+  && !cssSource.includes('#barlines .measure-number')
+  && !cssSource.includes('#barlines.show-measure-numbers'),
+  cssSource.match(/#bar-numbers[^}]*\}/g));
+
+const v215Svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+v215Svg.setAttribute('width', String(VIEW.width));
+v215Svg.setAttribute('height', String(VIEW.height));
+document.body.appendChild(v215Svg);
+const v215Renderer = createRenderer(v215Svg);
+const v215Score = createScore(69);
+setMeasure(v215Score, 0, 4, 2);
+addNote(v215Score, 69, 1);
+v215Renderer.render(v215Score);
+const v215Order = [...v215Svg.children].map(el => el.id);
+ok('v215 : #bar-numbers juste après #blanc, chiffres hors de #barlines',
+  v215Order.indexOf('bar-numbers') === v215Order.indexOf('blanc') + 1
+  && v215Svg.querySelector('#barlines .measure-number') == null
+  && v215Svg.querySelectorAll('#bar-numbers > .page[data-page] > .measure-number').length > 0
+  && v215Svg.querySelectorAll('#barlines > .page[data-page] > .barline').length > 0
+  && v215Svg.querySelector('#bar-numbers .measure-number')?.getAttribute('x')
+     === v215Svg.querySelector('#barlines .barline')?.getAttribute('x1'),
+  { order: v215Order.slice(4, 8),
+    numbers: v215Svg.querySelectorAll('#bar-numbers .measure-number').length,
+    bars: v215Svg.querySelectorAll('#barlines .barline').length });
+const v215Style = document.createElement('style');
+v215Style.textContent = (cssSource.match(/#bar-numbers \{[^}]*\}/)?.[0] ?? '')
+  + '\n' + (cssSource.match(/#bar-numbers \.measure-number \{[^}]*\}/)?.[0] ?? '')
+  + '\n' + (cssSource.match(/#bar-numbers\.show-measure-numbers \.measure-number \{[^}]*\}/)?.[0] ?? '');
+document.head.appendChild(v215Style);
+ok('v215 : numéros masqués par défaut et calque non interactif',
+  !v215Svg.querySelector('#bar-numbers').classList.contains('show-measure-numbers')
+  && getComputedStyle(v215Svg.querySelector('#bar-numbers')).pointerEvents === 'none'
+  && getComputedStyle(v215Svg.querySelector('#bar-numbers .measure-number')).visibility === 'hidden',
+  { layer: getComputedStyle(v215Svg.querySelector('#bar-numbers')).pointerEvents,
+    number: getComputedStyle(v215Svg.querySelector('#bar-numbers .measure-number')).visibility });
+v215Style.remove();
+v215Renderer.setMeasureNumbersVisible(true);
+ok('v215 : option № Mesure pilote #bar-numbers',
+  v215Svg.querySelector('#bar-numbers').classList.contains('show-measure-numbers')
+  && !v215Svg.querySelector('#barlines').classList.contains('show-measure-numbers'));
+v215Renderer.setMeasureNumbersVisible(false);
+ok('v215 : option № Mesure se désactive sur #bar-numbers',
+  !v215Svg.querySelector('#bar-numbers').classList.contains('show-measure-numbers'));
+v215Renderer.setWindow({ from: 1, to: 1 });
+const v215Off = layer => v215Svg.querySelector(`${layer} > .page[data-page="1"]`)
+  ?.classList.contains('off-window');
+ok('v215 : fenêtrage appliqué à #bar-numbers comme aux autres calques',
+  v215Off('#bar-numbers') === false && v215Off('#blanc') === false
+  && v215Off('#barlines') === false,
+  { bar: v215Off('#bar-numbers'), blanc: v215Off('#blanc'), bars: v215Off('#barlines') });
+v215Renderer.setWindow({ from: 3, to: 3 });
+ok('v215 : #bar-numbers masqué hors fenêtre avec #blanc',
+  v215Off('#bar-numbers') === true && v215Off('#blanc') === true
+  && v215Off('#barlines') === true,
+  { bar: v215Off('#bar-numbers'), blanc: v215Off('#blanc'), bars: v215Off('#barlines') });
+v215Renderer.setWindow(null);
+const v215Print = buildPrintPages(v215Svg, {
+  pageCount: v215Renderer.pageCount, pageStep: PAGE_STEP,
+  width: VIEW.width, height: VIEW.height
+});
+const v215Sheet = v215Print.container.querySelector('.pdf-sheet');
+const v215PrintOrder = [...v215Sheet.children].map(el => el.id);
+ok('v215 : impression place #bar-numbers après #blanc, sans doublon dans #barlines',
+  v215PrintOrder.indexOf('bar-numbers') === v215PrintOrder.indexOf('blanc') + 1
+  && v215Sheet.querySelectorAll('#bar-numbers .measure-number').length > 0
+  && v215Sheet.querySelector('#barlines .measure-number') == null,
+  v215PrintOrder.slice(2, 8));
+v215Print.container.remove();
 
 if (FAST) _log(`Mode rapide : ${fastSkipped} bloc(s) lourd(s) ignoré(s)\n`);
 const _summary = `\n${fails ? 'ÉCHEC : ' + fails + ' test(s)' : 'TOUS LES TESTS PASSENT'}\n`;

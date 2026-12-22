@@ -36,7 +36,7 @@ export const BLANC = Object.freeze({
   centerX: 427.9824,
   width: 89.802 * 8.0781,   // 725,4295
   height: 101.026 * 0.3227, // 32,6011
-  opacity: 0.83,
+  opacity: 0.75,
   centers: Object.freeze([50.4912, 151.5186, 252.5459, 353.5732, 454.6006, 555.6279])
 });
 

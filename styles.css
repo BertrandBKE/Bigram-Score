@@ -190,11 +190,12 @@ main {
 #grid .la-line { stroke: #000; stroke-width: 1.7; }
 #barlines { pointer-events: none; }
 #barlines .barline { stroke: #000; stroke-width: 1.7; vector-effect: non-scaling-stroke; }
-#barlines .measure-number {
+#bar-numbers { pointer-events: none; }
+#bar-numbers .measure-number {
   font-family: Arial, sans-serif; font-size: 7px; font-weight: 600;
   fill: #1e66cc; text-anchor: middle; visibility: hidden;
 }
-#barlines.show-measure-numbers .measure-number {
+#bar-numbers.show-measure-numbers .measure-number {
   visibility: visible;
 }
 #subdivisions { pointer-events: none; }

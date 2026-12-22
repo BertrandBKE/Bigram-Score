@@ -1,4 +1,4 @@
-import { VIEW, pageOfY } from '../core/geometry.js?v=214';
+import { VIEW, pageOfY } from '../core/geometry.js?v=215';
 
 // Zoom v22 : la vue est une viewBox réduite autour d'un centre. Comme tous les
 // gestes de l'éditeur passent par getScreenCTM(), changer la viewBox suffit à

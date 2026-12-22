@@ -6,8 +6,8 @@ const PT_TO_MM = 25.4 / 72;
 
 // Calques dont les pages sont déjà groupées sous `.page[data-page]`.
 const PAGED_LAYERS = new Set([
-  'grid', 'blanc', 'measure', 'track-labels', 'barlines', 'subdivisions',
-  'page-numbers'
+  'grid', 'blanc', 'bar-numbers', 'measure', 'track-labels', 'barlines',
+  'subdivisions', 'page-numbers'
 ]);
 // Calques dont chaque enfant porte directement `data-page`.
 const CHILD_PAGED_LAYERS = new Set(['notes', 'ends']);
