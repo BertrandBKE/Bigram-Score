@@ -36,6 +36,10 @@ button {
   cursor: pointer; transition: background .15s, border-color .15s;
 }
 button:hover { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.22); }
+button:disabled, button:disabled:hover {
+  opacity: .4; cursor: default;
+  background: rgba(255,255,255,.05); border-color: var(--border);
+}
 button.primary { color: #061018; background: var(--accent); border-color: var(--accent); font-weight: 650; }
 button.primary:hover { background: #a5e4fd; }
 button.active {

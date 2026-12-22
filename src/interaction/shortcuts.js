@@ -19,7 +19,7 @@ const NON_TEXT_INPUTS = new Set([
   'button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'
 ]);
 
-function isActiveTextEntry(target) {
+export function isActiveTextEntry(target) {
   if (target?.isContentEditable === true) return true;
   const tag = target?.tagName ?? '';
   if (tag === 'TEXTAREA') return true;

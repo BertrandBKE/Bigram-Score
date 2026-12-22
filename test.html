@@ -20,7 +20,7 @@ import {
   PIANO_SPEC, PIANO_PORTRAIT_SPEC, PIANO_PORTRAIT_SYSTEMS,
   PIANO_OCTAVES, PIANO_SYSTEM_HEIGHT, REGISTER_PIANO, CURSOR_LINE,
   systemTopY, systemShiftY
-} from './src/core/geometry.js?v=215';
+} from './src/core/geometry.js?v=216';
 import {
   createScore, addNote, moveNote, removeNote, cloneScore, restoreScore, serialize, parse,
   clampSwing, swingDelay, swingBeat, swingLocked,
@@ -36,40 +36,43 @@ import {
   octaveShiftAtBeat, clampNoteMidi, addOctaveSpan, removeOctaveSpan,
   resizeOctaveSpan, syncOctaveSpans, ensureOctaveSpan, systemEndBeat,
   reflowTrackRegister, LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
-} from './src/core/score.js?v=215';
-import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=215';
+} from './src/core/score.js?v=216';
+import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=216';
 import {
   ARC, ORIENTATIONS, createArc, removeArc, arcConflict, arcContains, isAbove,
   arcDivisionPoints, arcSegments, innermostArc, activeDivisionAt,
   snapToArc, syncArcSegments, setArcOrientation
-} from './src/core/arcs.js?v=215';
-import { createRenderer } from './src/render/renderer.js?v=215';
-import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=215';
+} from './src/core/arcs.js?v=216';
+import { createRenderer } from './src/render/renderer.js?v=216';
+import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=216';
 import {
   arcIconMarkup, arcMarkup, curveY, arcNumberBase, arcNumberRect, arcSegmentSelectionGeometry,
   ARC_NUMBER_GAP
-} from './src/render/arcglyphs.js?v=215';
-import { createEditor } from './src/interaction/editor.js?v=215';
+} from './src/render/arcglyphs.js?v=216';
+import { createEditor } from './src/interaction/editor.js?v=216';
 import {
   createZoom, viewFor, focusCenter, BUTTON_STEP, MIN_ZOOM, MAX_ZOOM, EDIT_ZOOM
-} from './src/interaction/zoom.js?v=215';
-import { createMixer } from './src/interaction/mixer.js?v=215';
+} from './src/interaction/zoom.js?v=216';
+import { createMixer } from './src/interaction/mixer.js?v=216';
 import {
   bindPlayShortcut, isPlayKey, bindPageNavigation, isPageKey,
   bindEnterShortcut, isEnterKey,
-  bindToolShortcut, isEndToolKey, isArcToolKey
-} from './src/interaction/shortcuts.js?v=215';
-import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=215';
+  bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry
+} from './src/interaction/shortcuts.js?v=216';
+import {
+  canPickWritableJson, pickJsonFile, writeJsonToHandle, downloadJson, saveJson
+} from './src/interaction/fileSave.js?v=216';
+import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=216';
 import {
   createAudioEngine, SOUND_NAMES, soundLabel, playedMidi,
   PLAY_OCTAVE_SHIFT, PLAY_OCTAVE_SHIFTS
-} from './src/midi/audio.js?v=215';
+} from './src/midi/audio.js?v=216';
 import {
   parseSmf, tickToBeat, applyConductor, notesFromSmf, importSmf,
   importSmfProgressive, subdivisionFromOnsets
-} from './src/midi/smf.js?v=215';
-import { detectArcs, applyArcs } from './src/midi/arcDetection.js?v=215';
-import { exportSmf } from './src/midi/exportsmf.js?v=215';
+} from './src/midi/smf.js?v=216';
+import { detectArcs, applyArcs } from './src/midi/arcDetection.js?v=216';
+import { exportSmf } from './src/midi/exportsmf.js?v=216';
 
 const out = document.getElementById('out');
 const _params = new URLSearchParams(location.search);
@@ -917,7 +920,7 @@ const dashCenters = dashEls.map(l => (Number(l.getAttribute('y1')) + Number(l.ge
 ok('aucun tiret sur les lignes rouges de frontière',
   dashCenters.every(y => SYSTEM_RED_YS.every(red => Math.abs(y - red) > 1e-3)),
   dashCenters.filter(y => SYSTEM_RED_YS.some(red => Math.abs(y - red) <= 1e-3)).slice(0, 5));
-const cssSource = await fetch('./styles.css?v=215').then(response => response.text());
+const cssSource = await fetch('./styles.css?v=216').then(response => response.text());
 ok('tirets intermédiaires : hauteur 1,2 et trait 0,75',
   dashEls.every(l => near(Number(l.getAttribute('y2')) - Number(l.getAttribute('y1')), 1.2, 1e-3))
   && cssSource.includes('.subdiv-dash { stroke: rgba(0,0,0,.6); stroke-width: .75;'),
@@ -3752,7 +3755,7 @@ const trackedVoice = engine.noteOn(69, null, 100, 'piano', 2);
 ok('noteOn étiquette la voix avec la piste pour son bus de volume',
   trackedVoice?.trackId === 2, trackedVoice && { trackId: trackedVoice.trackId });
 engine.noteOff(69, null, trackedVoice);
-const mainSource = await fetch('./src/main.js?v=215').then(response => response.text());
+const mainSource = await fetch('./src/main.js?v=216').then(response => response.text());
 const v137BeatL = 57;
 const v137BeatP = convertLayoutBeat(v137BeatL, PIANO_SPEC, PIANO_PORTRAIT_SPEC);
 const v137Back = convertLayoutBeat(v137BeatP, PIANO_PORTRAIT_SPEC, PIANO_SPEC);
@@ -3763,14 +3766,14 @@ ok('mixer principal relié au moteur audio pour les faders',
   /createMixer\(\{[^}]*\baudio,\s*onChange/.test(mainSource),
   mainSource.slice(mainSource.indexOf('createMixer({'),
     mainSource.indexOf('createMixer({') + 120));
-const indexSource = await fetch('./index.html?v=215').then(response => response.text());
-const editorSource = await fetch('./src/interaction/editor.js?v=215').then(response => response.text());
-const geometrySource = await fetch('./src/core/geometry.js?v=215').then(response => response.text());
-const arcsSource = await fetch('./src/core/arcs.js?v=215').then(response => response.text());
+const indexSource = await fetch('./index.html?v=216').then(response => response.text());
+const editorSource = await fetch('./src/interaction/editor.js?v=216').then(response => response.text());
+const geometrySource = await fetch('./src/core/geometry.js?v=216').then(response => response.text());
+const arcsSource = await fetch('./src/core/arcs.js?v=216').then(response => response.text());
 ok('aucune confirmation d’arc dans le code',
   !mainSource.includes('window.confirm') && !editorSource.includes('window.confirm'),
   [mainSource.includes('window.confirm'), editorSource.includes('window.confirm')]);
-const arcCssSource = await fetch('./styles.css?v=215').then(response => response.text());
+const arcCssSource = await fetch('./styles.css?v=216').then(response => response.text());
 ok('icônes compactes sur fond papier contrasté, sans libellé',
   /\.arc-orient button\s*\{[^}]*background:\s*#f4f1e8/.test(arcCssSource)
   && /\.arc-orient button\s*\{[^}]*min-width:\s*36px/.test(arcCssSource)
@@ -5028,7 +5031,7 @@ const surfaceRenderer = createRenderer(surfaceSvg);
 const surfaceScore = createScore(69);
 addNote(surfaceScore, 69, 170);
 surfaceRenderer.render(surfaceScore);
-const surfaceSource = await fetch('./src/render/renderer.js?v=215').then(r => r.text());
+const surfaceSource = await fetch('./src/render/renderer.js?v=216').then(r => r.text());
 ok('surface métal : motif bleu périodique, sans filtre coûteux',
   !!surfaceSvg.querySelector('#bigram-metal #metal-blue')
   && !!surfaceSvg.querySelector('#bigram-metal #metal-sheen')
@@ -5880,8 +5883,8 @@ ok('libellés en noir, sans point ni rectangle',
     && getComputedStyle(g.querySelector('.track-label-name')).fill === 'rgb(0, 0, 0)'),
   labelGroups.map(g => g.querySelector('.track-label-name')?.outerHTML));
 const [labelRendererSource, labelMixerSource] = await Promise.all([
-  fetch('./src/render/renderer.js?v=215').then(r => r.text()),
-  fetch('./src/interaction/mixer.js?v=215').then(r => r.text())
+  fetch('./src/render/renderer.js?v=216').then(r => r.text()),
+  fetch('./src/interaction/mixer.js?v=216').then(r => r.text())
 ]);
 ok('nom de piste : 24 caractères max, deux lignes sur l’espace central',
   labelRendererSource.includes('.slice(0, 24)')
@@ -6440,7 +6443,7 @@ ok('paysage : setPage recadre la page avec le ratio de fenêtre',
   && near(frameLandscapeBox[2], VIEW.width, 1e-6)
   && near(frameLandscapeBox[3], VIEW.width * 400 / 595.28, 1e-3),
   frameLandscapeBox);
-const zoomSource = await fetch('./src/interaction/zoom.js?v=215')
+const zoomSource = await fetch('./src/interaction/zoom.js?v=216')
   .then(response => response.text());
 ok('zoom : ratio de fenêtre et alignTopY présents',
   zoomSource.includes('viewportAspect')
@@ -7388,7 +7391,7 @@ ok('v202 : triolet à cheval sur la barre conservé',
   v202TripletArcs.map(a => [a.startBeat, a.endBeat, a.division]));
 
 // --- Import du premier exemple réel (fichier monophonie simple) ------------
-const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=215');
+const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=216');
 ok('fixture MIDI servie en HTTP', fixtureResponse.ok, fixtureResponse.status);
 const fixtureBytes = new Uint8Array(await fixtureResponse.arrayBuffer());
 const fixtureConductor = parseSmf(fixtureBytes);
@@ -7476,7 +7479,7 @@ fixtureRenderer.render(fixtureScore);
 ok('rendu de la fixture : 430 têtes visibles',
   fixtureSvg.querySelectorAll('#notes .note').length === 430,
   fixtureSvg.querySelectorAll('#notes .note').length);
-const mainJsSource = await fetch('./src/main.js?v=215').then(r => r.text());
+const mainJsSource = await fetch('./src/main.js?v=216').then(r => r.text());
 ok('main.js câble les cinq modes démo MIDI sans bouton',
   mainJsSource.includes('DEMO_MIDI')
   && mainJsSource.includes("URLSearchParams(location.search).get('demo')")
@@ -7490,7 +7493,7 @@ ok('main.js câble les cinq modes démo MIDI sans bouton',
 if (FAST) {
   skip('fixture Cuadritone 2 (631 notes, lourd)');
 } else {
-  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=215');
+  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=216');
   ok('fixture Cuadritone 2 servie en HTTP', cu2Response.ok, cu2Response.status);
   const cu2Bytes = new Uint8Array(await cu2Response.arrayBuffer());
   const cu2Conductor = parseSmf(cu2Bytes);
@@ -7553,7 +7556,7 @@ ok('subdivision bornée : triolets et attaque unique gardent la base',
   { triplet: subdivisionFromOnsets([{ beat: 1 / 3 }, { beat: 2 / 3 }]) });
 
 // --- Exemple au tempo et à l'unité différents : Acuarela do Brasil ----------
-const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=215');
+const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=216');
 ok('fixture Acuarela servie en HTTP', acResponse.ok, acResponse.status);
 const acBytes = new Uint8Array(await acResponse.arrayBuffer());
 const acConductor = parseSmf(acBytes);
@@ -7619,7 +7622,7 @@ ok('aller-retour JSON conserve les 163 notes importées',
   { count: acRoundtrip.notes.length, last: acRoundtrip.notes.at(-1) });
 
 // --- Exp Chain 1 : vrai multipiste, mesure 4/2 à 226 bpm -------------------
-const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=215');
+const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=216');
 ok('fixture Exp Chain 1 servie en HTTP', exResponse.ok, exResponse.status);
 const exBytes = new Uint8Array(await exResponse.arrayBuffer());
 const exConductor = parseSmf(exBytes);
@@ -8293,10 +8296,10 @@ ok('v132 : import progressif en lots de 500, têtes puis fins',
 
 const [v132SmfSource, v132SeqSource, v132ScoreSource, v132MainSource]
   = await Promise.all([
-  fetch('./src/midi/smf.js?v=215').then(r => r.text()),
-  fetch('./src/midi/sequencer.js?v=215').then(r => r.text()),
-  fetch('./src/core/score.js?v=215').then(r => r.text()),
-  fetch('./src/main.js?v=215').then(r => r.text())
+  fetch('./src/midi/smf.js?v=216').then(r => r.text()),
+  fetch('./src/midi/sequencer.js?v=216').then(r => r.text()),
+  fetch('./src/core/score.js?v=216').then(r => r.text()),
+  fetch('./src/main.js?v=216').then(r => r.text())
 ]);
 ok('v132 : index de notes partagé par import et lecture',
   v132ScoreSource.includes('beginNoteCache')
@@ -8310,13 +8313,13 @@ ok('v132 : index de notes partagé par import et lecture',
 
 
 // --- v133 : Beethoven en fixture de démonstration ---------------------------
-const v133MainSource = await fetch('./src/main.js?v=215').then(r => r.text());
+const v133MainSource = await fetch('./src/main.js?v=216').then(r => r.text());
 let v133BeethovenBytes = null;
 let v133BeethovenScore = null;
 if (FAST) {
   skip('fixture Beethoven (1256 notes, lourd)');
 } else {
-  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=215');
+  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=216');
   ok('fixture Beethoven servie en HTTP', v133BeethovenResponse.ok,
     v133BeethovenResponse.status);
   v133BeethovenBytes = new Uint8Array(await v133BeethovenResponse.arrayBuffer());
@@ -8412,8 +8415,8 @@ if (FAST) {
 }
 
 const [v135SmfSource, v135ArcSource] = await Promise.all([
-  fetch('./src/midi/smf.js?v=215').then(r => r.text()),
-  fetch('./src/midi/arcDetection.js?v=215').then(r => r.text())
+  fetch('./src/midi/smf.js?v=216').then(r => r.text()),
+  fetch('./src/midi/arcDetection.js?v=216').then(r => r.text())
 ]);
 ok('v135 : arcs avant les notes, fins snappées, recherche par cases occupées',
   v135SmfSource.includes('applyArcs(score, conductor.noteEvents')
@@ -8483,8 +8486,8 @@ if (FAST) {
 }
 
 const [v135CoreArcSource, v135ScoreSource] = await Promise.all([
-  fetch('./src/core/arcs.js?v=215').then(r => r.text()),
-  fetch('./src/core/score.js?v=215').then(r => r.text())
+  fetch('./src/core/arcs.js?v=216').then(r => r.text()),
+  fetch('./src/core/score.js?v=216').then(r => r.text())
 ]);
 ok('v135 : arcs reconstruits dans la spec du score et plus large gagne',
   v135ArcSource.includes('_rank: [n, -(B - A), A]')
@@ -8746,7 +8749,7 @@ let v140Bytes = null;
 if (FAST) {
   skip('v152 : fixture Beethoven violon/SOE (lourd)');
 } else {
-  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=215');
+  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=216');
   ok('v152 : fixture Beethoven servie en HTTP', v140FixtureResponse.ok,
     v140FixtureResponse.status);
   v140Bytes = new Uint8Array(await v140FixtureResponse.arrayBuffer());
@@ -8865,8 +8868,8 @@ if (FAST) {
 
 }
 
-const v140MixerSource = await fetch('./src/interaction/mixer.js?v=215').then(r => r.text());
-const v140SmfSource = await fetch('./src/midi/smf.js?v=215').then(r => r.text());
+const v140MixerSource = await fetch('./src/interaction/mixer.js?v=216').then(r => r.text());
+const v140SmfSource = await fetch('./src/midi/smf.js?v=216').then(r => r.text());
 ok('v152 : mixer et import recentrent la piste quand le son change',
   v140MixerSource.includes('reflowTrackRegister(score, track.id)')
   && v140SmfSource.includes('reflowTrackRegister(score, track.id, items)')
@@ -9069,11 +9072,16 @@ ok('v152 : seuil bas strict, une note sur la rouge basse ne suffit pas',
   v144Low.octaveSpans.length === 0, v144Low.octaveSpans.length);
 
 // --- v169 : import JSON par bouton et sélecteur de fichier -----------------
-const v169Start = mainSource.indexOf("importInput.addEventListener('change'");
+const v169Start = mainSource.indexOf('async function loadJsonFile(');
 const v169Handler = v169Start >= 0
-  ? mainSource.slice(v169Start, mainSource.indexOf('\n});', v169Start)) : '';
+  ? mainSource.slice(v169Start, mainSource.indexOf('\n}', v169Start)) : '';
+const v169InputStart = mainSource.indexOf("importInput.addEventListener('change'");
+const v169InputHandler = v169InputStart >= 0
+  ? mainSource.slice(v169InputStart, mainSource.indexOf('\n});', v169InputStart)) : '';
 ok('v169 : texte lu, chargeur appelé, lecture arrêtée et vue recadrée',
-  v169Handler.includes('importInput.files?.[0]')
+  v169InputHandler.includes('importInput.files?.[0]')
+  && v169InputHandler.includes('await loadJsonFile(file, null)')
+  && v169InputHandler.includes('followNewPage = true')
   && v169Handler.includes('await file.text()')
   && v169Handler.includes('playheadControl.stop()')
   && v169Handler.includes('editor.loadJSON(text)')
@@ -9083,14 +9091,13 @@ ok('v169 : texte lu, chargeur appelé, lecture arrêtée et vue recadrée',
   && v169Handler.includes('lastControlPage = -1')
   && v169Handler.includes('playheadControl.setBeat(0)')
   && v169Handler.includes('zoom.showPage(0)')
-  && v169Handler.includes('sequencer.refresh()')
-  && v169Handler.includes('followNewPage = true'),
+  && v169Handler.includes('sequencer.refresh()'),
   v169Handler.slice(0, 200));
 ok('v169 : succès et erreur signalés dans le pied de page, sans confirm',
   v169Handler.includes('JSON importé : ${file.name}')
   && v169Handler.includes('tronqué à 30 pages')
-  && v169Handler.includes('status.textContent = `Import JSON impossible')
-  && !v169Handler.includes('confirm'),
+  && v169InputHandler.includes('status.textContent = `Import JSON impossible')
+  && !v169Handler.includes('confirm') && !v169InputHandler.includes('confirm'),
   v169Handler.slice(v169Handler.indexOf('updateStatus()')));
 const v169SourceScore = createScore(69);
 addNote(v169SourceScore, 69, 2);
@@ -9158,7 +9165,7 @@ const v170Portrait = buildPrintPages(v170PdfSvg, {
 ok('v170 : le portrait inverse les dimensions A4',
   near(v170Portrait.widthMm, 210, 0.1) && near(v170Portrait.heightMm, 297, 0.1),
   [v170Portrait.widthMm, v170Portrait.heightMm]);
-const v170PdfSource = await fetch('./src/render/pdfprint.js?v=215').then(r => r.text());
+const v170PdfSource = await fetch('./src/render/pdfprint.js?v=216').then(r => r.text());
 const v170NativePrint = window.print;
 let v170PrintCalls = 0;
 window.print = () => { v170PrintCalls++; };
@@ -9225,13 +9232,13 @@ ok('v171 : couleurs propres conservées pour les arcs et la SOE',
   v171Colors.span === 'rgb(237, 32, 36)'
   && v171Colors.arc === 'rgb(37, 99, 235)',
   v171Colors);
-const v171CssSource = await fetch('./styles.css?v=215').then(r => r.text());
+const v171CssSource = await fetch('./styles.css?v=216').then(r => r.text());
 v171ColorPrint.container.remove();
 v171ColorSvg.remove();
 v171Style.remove();
 
 // --- v172 : import/export MIDI ---------------------------------------------
-const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=215').then(r => r.text());
+const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=216').then(r => r.text());
 
 const v172Score = createScore(69);
 const v172PianoA = addNote(v172Score, 69, 0);
@@ -9293,8 +9300,8 @@ ok('v172 : réimport du .mid exporté retrouve hauteurs et beats de lecture',
     expected: v172Expected.map(e => [e.midi, e.start]) });
 
 // --- v204 : La central par piste, registre entendu sans déplacement --------
-const v204ScoreSource = await fetch('./src/core/score.js?v=215').then(r => r.text());
-const v204MixerSource = await fetch('./src/interaction/mixer.js?v=215').then(r => r.text());
+const v204ScoreSource = await fetch('./src/core/score.js?v=216').then(r => r.text());
+const v204MixerSource = await fetch('./src/interaction/mixer.js?v=216').then(r => r.text());
 
 ok('v204 : le cœur et le mixer exposent le réglage de La central',
   v204ScoreSource.includes('export function setTrackCentralLa')
@@ -9895,10 +9902,10 @@ function v209Events(score) {
     trackId: e.trackId
   }));
 }
-const v209ScoreSource = await fetch('./src/core/score.js?v=215').then(r => r.text());
-const v209SeqSource = await fetch('./src/midi/sequencer.js?v=215').then(r => r.text());
-const v209MainSource = await fetch('./src/main.js?v=215').then(r => r.text());
-const v209CssSource = await fetch('./styles.css?v=215').then(r => r.text());
+const v209ScoreSource = await fetch('./src/core/score.js?v=216').then(r => r.text());
+const v209SeqSource = await fetch('./src/midi/sequencer.js?v=216').then(r => r.text());
+const v209MainSource = await fetch('./src/main.js?v=216').then(r => r.text());
+const v209CssSource = await fetch('./styles.css?v=216').then(r => r.text());
 ok('v209 : swing partagé entre le cœur et le séquenceur',
   v209ScoreSource.includes('export function clampSwing')
   && v209ScoreSource.includes('export function swingBeat')
@@ -10168,6 +10175,155 @@ ok('v215 : impression place #bar-numbers après #blanc, sans doublon dans #barli
   && v215Sheet.querySelector('#barlines .measure-number') == null,
   v215PrintOrder.slice(2, 8));
 v215Print.container.remove();
+
+// --- v216 : sauvegarder le fichier JSON importé sans en créer un nouveau ----
+const v216Api = window.showOpenFilePicker;
+try {
+  window.showOpenFilePicker = undefined;
+  ok('v216 : sans File System Access, aucun sélecteur writable proposé',
+    canPickWritableJson() === false && await pickJsonFile() === null);
+  window.showOpenFilePicker = async () => [{ name: 'étude.json' }];
+  ok('v216 : sélecteur JSON en place demandé quand l’API existe',
+    canPickWritableJson() === true && (await pickJsonFile())?.name === 'étude.json');
+  window.showOpenFilePicker = async () => { const e = new Error('annulé'); e.name = 'AbortError'; throw e; };
+  let v216Abort = false;
+  try { await pickJsonFile(); } catch (e) { v216Abort = e.name === 'AbortError'; }
+  ok('v216 : annulation du sélecteur propagée sans erreur de fond',
+    v216Abort);
+} finally {
+  window.showOpenFilePicker = v216Api;
+}
+
+const v216Log = [];
+let v216FailWrite = false;
+const v216Handle = {
+  name: 'étude.json',
+  async createWritable() {
+    v216Log.push('createWritable');
+    return {
+      async write(text) {
+        v216Log.push(`write:${text}`);
+        if (v216FailWrite) throw new Error('permission retirée');
+      },
+      async close() { v216Log.push('close'); },
+      async abort() { v216Log.push('abort'); }
+    };
+  }
+};
+const v216Text = serialize(createScore(69));
+await writeJsonToHandle(v216Handle, v216Text);
+ok('v216 : écriture en place ouvre, écrit puis ferme le flux',
+  v216Log.join('|') === `createWritable|write:${v216Text}|close`, v216Log);
+
+const v216Anchors = [];
+const v216FakeDoc = {
+  createElement(tag) {
+    const a = { tag, href: '', download: '',
+      click() { v216Anchors.push({ tag: this.tag, href: this.href, download: this.download }); } };
+    return a;
+  }
+};
+const v216CreateUrl = URL.createObjectURL;
+const v216RevokeUrl = URL.revokeObjectURL;
+const v216Revoked = [];
+URL.createObjectURL = () => 'blob:v216';
+URL.revokeObjectURL = u => v216Revoked.push(u);
+try {
+  downloadJson(v216Text, 'étude.json', v216FakeDoc);
+  ok('v216 : repli téléchargement sous le nom importé, URL libérée',
+    v216Anchors.length === 1 && v216Anchors[0].download === 'étude.json'
+    && v216Anchors[0].href === 'blob:v216'
+    && v216Revoked.join(',') === 'blob:v216', v216Anchors);
+} finally {
+  URL.createObjectURL = v216CreateUrl;
+  URL.revokeObjectURL = v216RevokeUrl;
+}
+
+const v216Downloads = [];
+const v216Download = (text, filename) => v216Downloads.push([text, filename]);
+v216Log.length = 0;
+const v216Ok = await saveJson({ handle: v216Handle, filename: 'étude.json',
+  text: v216Text, download: v216Download });
+ok('v216 : saveJson avec handle écrit en place sans télécharger',
+  v216Ok.mode === 'handle' && v216Ok.filename === 'étude.json'
+  && v216Log.join('|') === `createWritable|write:${v216Text}|close`
+  && v216Downloads.length === 0, v216Ok);
+v216Log.length = 0;
+v216FailWrite = true;
+const v216Fallback = await saveJson({ handle: v216Handle, filename: 'étude.json',
+  text: v216Text, download: v216Download });
+ok('v216 : échec d’écriture → repli téléchargement, flux avorté',
+  v216Fallback.mode === 'fallback' && v216Fallback.filename === 'étude.json'
+  && v216Log.join('|') === 'createWritable|write:' + v216Text + '|abort'
+  && v216Downloads.length === 1 && v216Downloads[0][0] === v216Text
+  && v216Downloads[0][1] === 'étude.json', { mode: v216Fallback.mode, log: v216Log });
+v216FailWrite = false;
+const v216OnlyDownload = await saveJson({ filename: 'étude.json',
+  text: v216Text, download: v216Download });
+ok('v216 : sans handle (Firefox/Safari) → téléchargement du même nom',
+  v216OnlyDownload.mode === 'download' && v216Downloads.length === 2
+  && v216Downloads[1][1] === 'étude.json', v216OnlyDownload);
+const v216None = await saveJson({ text: v216Text, download: v216Download });
+ok('v216 : sans fichier importé, aucune écriture ni téléchargement',
+  v216None.mode === 'none' && v216Downloads.length === 2, v216None);
+
+const v216TextInput = document.createElement('input');
+v216TextInput.type = 'text';
+const v216RangeInput = document.createElement('input');
+v216RangeInput.type = 'range';
+const v216Editable = document.createElement('div');
+v216Editable.contentEditable = 'true';
+ok('v216 : Ctrl+S respecte les champs de saisie de texte',
+  isActiveTextEntry(v216TextInput) === true
+  && isActiveTextEntry(document.createElement('textarea')) === true
+  && isActiveTextEntry(v216Editable) === true
+  && isActiveTextEntry(v216RangeInput) === false
+  && isActiveTextEntry(document.createElement('button')) === false);
+
+const v216PickStart = mainSource.indexOf("importBtn.addEventListener('click'");
+const v216PickHandler = v216PickStart >= 0
+  ? mainSource.slice(v216PickStart, mainSource.indexOf('\n});', v216PickStart)) : '';
+const v216SaveStart = mainSource.indexOf('async function saveImportedJson(');
+const v216SaveFn = v216SaveStart >= 0
+  ? mainSource.slice(v216SaveStart, mainSource.indexOf('\n}', v216SaveStart)) : '';
+const v216ShortcutStart = mainSource.indexOf("window.addEventListener('keydown', event => {\n  if (!savedJson");
+const v216Shortcut = v216ShortcutStart >= 0
+  ? mainSource.slice(v216ShortcutStart, mainSource.indexOf('\n});', v216ShortcutStart)) : '';
+ok('v216 : bouton Sauver JSON désactivé jusqu’à l’import',
+  mainSource.includes("saveJsonBtn.id = 'save-json'")
+  && mainSource.includes("saveJsonBtn.textContent = 'Sauver JSON'")
+  && mainSource.includes('saveJsonBtn.disabled = true')
+  && mainSource.includes('saveJsonBtn.disabled = !savedJson'),
+  mainSource.slice(mainSource.indexOf('saveJsonBtn.id'), mainSource.indexOf('saveJsonBtn.id') + 240));
+ok('v216 : import par handle writable + repli champ de fichier, sans confirm',
+  v216PickHandler.includes('window.showOpenFilePicker')
+  && v216PickHandler.includes('importInput.click()')
+  && v216PickHandler.includes('await pickJsonFile()')
+  && v216PickHandler.includes('await handle.getFile()')
+  && v216PickHandler.includes('await loadJsonFile(file, handle)')
+  && v216PickHandler.includes("error?.name !== 'AbortError'")
+  && v169Handler.includes('setSavedJson(handle, file.name)')
+  && mainSource.includes('setSavedJson(null, \'\')')
+  && !v216PickHandler.includes('confirm'),
+  v216PickHandler.slice(0, 260));
+ok('v216 : saveImportedJson utilise exportJSON() et signale l’écriture ou le repli',
+  v216SaveFn.includes('saveJson({')
+  && v216SaveFn.includes('handle: savedJson.handle, filename: name, text: editor.exportJSON()')
+  && v216SaveFn.includes('JSON sauvegardé : ${name}')
+  && v216SaveFn.includes('Sauvegarde directe impossible : téléchargement de ${name}')
+  && v216SaveFn.includes('JSON téléchargé : ${name}'),
+  v216SaveFn);
+ok('v216 : Ctrl/Cmd+S pilote la sauvegarde sans toucher aux champs texte',
+  v216Shortcut.includes("k !== 's'")
+  && v216Shortcut.includes('event.ctrlKey || event.metaKey')
+  && v216Shortcut.includes('|| event.altKey')
+  && v216Shortcut.includes('|| event.shiftKey')
+  && v216Shortcut.includes('isActiveTextEntry(event.target)')
+  && v216Shortcut.includes('event.preventDefault()')
+  && v216Shortcut.includes('saveImportedJson()'),
+  v216Shortcut);
+ok('v216 : style du bouton désactivé',
+  cssSource.includes('button:disabled, button:disabled:hover {'));
 
 if (FAST) _log(`Mode rapide : ${fastSkipped} bloc(s) lourd(s) ignoré(s)\n`);
 const _summary = `\n${fails ? 'ÉCHEC : ' + fails + ' test(s)' : 'TOUS LES TESTS PASSENT'}\n`;

@@ -1,25 +1,26 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=215';
-import { createRenderer } from './render/renderer.js?v=215';
-import { createEditor } from './interaction/editor.js?v=215';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=215';
-import { createMixer } from './interaction/mixer.js?v=215';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey } from './interaction/shortcuts.js?v=215';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=216';
+import { createRenderer } from './render/renderer.js?v=216';
+import { createEditor } from './interaction/editor.js?v=216';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=216';
+import { createMixer } from './interaction/mixer.js?v=216';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=216';
+import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=216';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=215';
+} from './core/geometry.js?v=216';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=215';
-import { ORIENTATIONS } from './core/arcs.js?v=215';
-import { arcIconMarkup } from './render/arcglyphs.js?v=215';
-import { printScore } from './render/pdfprint.js?v=215';
-import { createAudioEngine } from './midi/audio.js?v=215';
-import { createSequencer } from './midi/sequencer.js?v=215';
-import { importSmfProgressive } from './midi/smf.js?v=215';
-import { exportSmf } from './midi/exportsmf.js?v=215';
+} from './core/score.js?v=216';
+import { ORIENTATIONS } from './core/arcs.js?v=216';
+import { arcIconMarkup } from './render/arcglyphs.js?v=216';
+import { printScore } from './render/pdfprint.js?v=216';
+import { createAudioEngine } from './midi/audio.js?v=216';
+import { createSequencer } from './midi/sequencer.js?v=216';
+import { importSmfProgressive } from './midi/smf.js?v=216';
+import { exportSmf } from './midi/exportsmf.js?v=216';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -129,12 +130,49 @@ importInput.id = 'import-json-file';
 importInput.type = 'file';
 importInput.accept = 'application/json,.json';
 importInput.hidden = true;
+// v216 : sauvegarde du fichier JSON importé, sans nouveau fichier quand le
+// navigateur autorise l'écriture en place. Désactivé tant qu'aucun JSON n'est
+// associé, et activé par le bouton ou Ctrl/Cmd+S.
+const saveJsonBtn = document.createElement('button');
+saveJsonBtn.id = 'save-json';
+saveJsonBtn.type = 'button';
+saveJsonBtn.textContent = 'Sauver JSON';
+saveJsonBtn.disabled = true;
+saveJsonBtn.title = 'Importer un JSON pour activer la sauvegarde (Ctrl+S)';
 // Le champ reste frère du bouton : sinon son clic remonterait au bouton et
 // redéclencherait importInput.click() en boucle.
 if (exportBtn) toolbar.insertBefore(importBtn, exportBtn);
 else toolbar.appendChild(importBtn);
 toolbar.insertBefore(importInput, importBtn);
-importBtn.addEventListener('click', () => importInput.click());
+toolbar.insertBefore(saveJsonBtn, exportBtn);
+let savedJson = null;
+function setSavedJson(handle, name) {
+  savedJson = name ? { handle, name } : null;
+  saveJsonBtn.disabled = !savedJson;
+  saveJsonBtn.title = savedJson
+    ? `Enregistrer dans ${savedJson.name} (Ctrl+S)`
+    : 'Importer un JSON pour activer la sauvegarde (Ctrl+S)';
+}
+importBtn.addEventListener('click', async () => {
+  if (!window.showOpenFilePicker) {
+    importInput.click();
+    return;
+  }
+  let handle, file;
+  try {
+    handle = await pickJsonFile();
+    if (!handle) return;
+    file = await handle.getFile();
+  } catch (error) {
+    if (error?.name !== 'AbortError') importInput.click();
+    return;
+  }
+  try {
+    await loadJsonFile(file, handle);
+  } catch (error) {
+    status.textContent = `Import JSON impossible : ${error.message ?? error}`;
+  }
+});
 // v172 : import MIDI réel, créé ici pour garder index.html intact. Le champ
 // reste lui aussi frère du bouton, pour éviter une boucle de clic.
 const importMidiBtn = document.createElement('button');
@@ -605,32 +643,62 @@ exportBtn.addEventListener('click', () => {
 });
 // Le texte est confié à parse() via loadJSON : le schéma est migré au besoin,
 // le chargement est annulable et aucune confirmation n'est demandée.
+async function loadJsonFile(file, handle = null) {
+  const text = await file.text();
+  playheadControl.stop();
+  followNewPage = false;
+  lastControlPage = -1;
+  lastPlayPage = -1;
+  const truncated = editor.loadJSON(text);
+  mixer.sync();
+  editor.refreshView();
+  playheadControl.setBeat(0);
+  zoom.reset();
+  zoom.showPage(0);
+  sequencer.refresh();
+  updateStatus();
+  setSavedJson(handle, file.name);
+  status.textContent = truncated
+    ? `JSON importé (tronqué à 30 pages) : ${file.name}`
+    : `JSON importé : ${file.name}`;
+}
 importInput.addEventListener('change', async () => {
   const file = importInput.files?.[0];
   if (!file) return;
   try {
-    const text = await file.text();
-    playheadControl.stop();
-    followNewPage = false;
-    lastControlPage = -1;
-    lastPlayPage = -1;
-    const truncated = editor.loadJSON(text);
-    mixer.sync();
-    editor.refreshView();
-    playheadControl.setBeat(0);
-    zoom.reset();
-    zoom.showPage(0);
-    sequencer.refresh();
-    updateStatus();
-    status.textContent = truncated
-      ? `JSON importé (tronqué à 30 pages) : ${file.name}`
-      : `JSON importé : ${file.name}`;
+    await loadJsonFile(file, null);
   } catch (error) {
     status.textContent = `Import JSON impossible : ${error.message ?? error}`;
   } finally {
     importInput.value = '';
     followNewPage = true;
   }
+});
+async function saveImportedJson() {
+  if (!savedJson) return;
+  const name = savedJson.name;
+  const result = await saveJson({
+    handle: savedJson.handle, filename: name, text: editor.exportJSON()
+  });
+  if (result.mode === 'fallback') setSavedJson(null, name);
+  status.textContent = result.mode === 'handle'
+    ? `JSON sauvegardé : ${name}`
+    : result.mode === 'fallback'
+      ? `Sauvegarde directe impossible : téléchargement de ${name}`
+      : `JSON téléchargé : ${name}`;
+}
+saveJsonBtn.addEventListener('click', () => { saveImportedJson(); });
+// Ctrl/Cmd+S enregistre dans le fichier JSON importé dès qu'un fichier est
+// associé, y compris quand le focus reste sur un contrôle de la barre d'outils.
+// Les champs de saisie de texte gardent leur comportement natif.
+window.addEventListener('keydown', event => {
+  if (!savedJson || event.defaultPrevented || event.repeat) return;
+  const k = String(event.key ?? '').toLowerCase();
+  if (k !== 's' || !(event.ctrlKey || event.metaKey)
+      || event.altKey || event.shiftKey) return;
+  if (isActiveTextEntry(event.target)) return;
+  event.preventDefault();
+  saveImportedJson();
 });
 importMidiInput.addEventListener('change', async () => {
   const file = importMidiInput.files?.[0];
@@ -643,6 +711,9 @@ importMidiInput.addEventListener('change', async () => {
     lastPlayPage = -1;
     // loadJSON crée le point d'annulation avant de vider le score : le ↶
     // suivant rend l'état exact qui précédait l'import.
+    // Le MIDI remplace le score : on détache le fichier JSON associé pour
+    // qu'un Ctrl+S ultérieur n'écrase pas ce dernier par erreur.
+    setSavedJson(null, '');
     editor.loadJSON(serialize(createScore()));
     await importSmfProgressive(score, bytes, {}, ({ phase, done, total }) => {
       status.textContent = `Import MIDI ${phase === 'heads' ? 'des têtes' : 'des fins'}`
@@ -741,7 +812,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=215`);
+      const response = await fetch(`${demoFixture.file}?v=216`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que
