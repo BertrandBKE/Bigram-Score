@@ -6,11 +6,11 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=216';
+} from '../core/geometry.js?v=217';
 
-import { SYMBOLS } from './symbols.js?v=216';
-import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=216';
-import { arcMarkup } from './arcglyphs.js?v=216';
+import { SYMBOLS } from './symbols.js?v=217';
+import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=217';
+import { arcMarkup } from './arcglyphs.js?v=217';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -915,7 +915,8 @@ export function createRenderer(svg) {
       currentNumbering = buildBarNumbering(score, geom, matrixPages);
       const viewTransform = transformFor(geom);
       const pageStep = flowPageStep(geom);
-      const arcOptions = { pageStep, project, spec: geom.spec, geom };
+      const arcOptions = { pageStep, project, spec: geom.spec,
+        fromSpec: scoreSpec(score), geom };
       for (const layer of [spansLayer, arcsLayer, ghostLayer, notesLayer, endsLayer]) {
         setFlowTransform(layer, geom);
       }
@@ -1075,7 +1076,8 @@ export function createRenderer(svg) {
       setFlowTransform(draftLayer, currentGeom);
       draftLayer.innerHTML = draft
         ? arcMarkup(draft, { draft: true, color, project,
-          pageStep: flowPageStep(currentGeom), spec: currentGeom.spec }) : '';
+          pageStep: flowPageStep(currentGeom), spec: currentGeom.spec,
+          fromSpec: currentScore ? scoreSpec(currentScore) : currentGeom.spec }) : '';
     },
 
     // Fenêtre de rendu : une page (avec sa réserve), une plage { from, to },

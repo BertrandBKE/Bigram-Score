@@ -3,15 +3,15 @@ import {
   flowLimit, writeLimit, pageOfBeat, clampFlowBeat, flowBeat,
   coupledFlowLimit, coupledWriteLimit, coupledPageOfBeat,
   LAYOUTS, layoutSpec, layoutInfo, flowCap, REGISTER, REGISTER_PIANO,
-  PIANO_OCTAVES, PIANO_SPEC, PIANO_PORTRAIT_SPEC,
+  PIANO_OCTAVES, PIANO_SPEC, PIANO_PORTRAIT_SPEC, scoreFlowSpec,
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=216';
+} from './geometry.js?v=217';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains
-} from './arcs.js?v=216';
+} from './arcs.js?v=217';
 
 let nextId = 1;
 
@@ -133,13 +133,7 @@ export function createScore(laMidi = 69, bpm = 120, initialSound = 'piano') {
 // Spécification de page d'un score. Le layout n'est pas un état de vue : il
 // définit le nombre de colonnes, donc la numérotation absolue des beats.
 export function scoreSpec(score) {
-  const base = layoutSpec(score?.layout ?? 'landscape');
-  const tracks = Array.isArray(score?.tracks) ? score.tracks : [];
-  if (tracks.length === 1 && octavesForTrack(tracks[0]) === 4) {
-    if (base.id === 'portrait') return PIANO_PORTRAIT_SPEC;
-    if (base.id === 'landscape') return PIANO_SPEC;
-  }
-  return base;
+  return scoreFlowSpec(score);
 }
 
 const roundBeat = value => Math.round((Number(value) || 0) * 1e6) / 1e6;
@@ -184,7 +178,7 @@ export function convertScoreLayout(score, targetLayout) {
 
   score.version = 10;
   score.layout = target;
-  const toSpec = layoutSpec(targetLayout);
+  const toSpec = scoreFlowSpec(score);
   for (const mark of score.measures ?? []) {
     mark.beat = convertLayoutBeat(mark.beat, fromSpec, toSpec);
   }
@@ -836,9 +830,10 @@ export function reflowTrackRegister(score, trackId = score.activeTrackId ?? 1, n
       visibleTracks: visible,
       mode: 'part'
     }, score);
+    const spec = scoreFlowSpec(score);
     for (const arc of (score.arcs ?? []).filter(a => (a.trackId ?? 1) === id)) {
       arc.segments = null;
-      syncArcSegments(arc, flowGeom.spec);
+      syncArcSegments(arc, spec);
     }
     // noteY(midi, shift) === noteY(midi − shift, 0) : placeArcsNearNotes()
     // travaille avec shift = 0, donc on lui donne la hauteur équivalente.
@@ -846,7 +841,8 @@ export function reflowTrackRegister(score, trackId = score.activeTrackId ?? 1, n
       .filter(n => (n.trackId ?? 1) === id)
       .map(n => ({ ...n, midi: n.midi - octaveShiftAtBeat(score, n.beat) }));
     const trackArcs = (score.arcs ?? []).filter(a => (a.trackId ?? 1) === id);
-    placeArcsNearNotes(shown, trackArcs, flowGeom, beat => beat, trackLaMidi(score, id));
+    placeArcsNearNotes(shown, trackArcs, flowGeom, beat => beat,
+      trackLaMidi(score, id), spec);
   }
   return { la, spans: added, restored: automatic.length };
 }
@@ -1159,7 +1155,7 @@ export function restoreScore(target, source) {
   target.tracks = (source.tracks ?? defaultTracks()).map(t => ({ ...t }));
   target.activeTrackId = source.activeTrackId ?? target.tracks[0]?.id ?? 1;
   target.notes = source.notes.map(n => ({ ...n }));
-  target.arcs = parseArcs(source.arcs);
+  target.arcs = parseArcs(source.arcs, target);
   // Comme à l'import : un arc dont la piste n'existe plus retombe sur une
   // piste valide, mais les arcs multi-pistes restent sur la leur après undo.
   for (const arc of target.arcs) arc.trackId = validTrackId(target, arc.trackId);

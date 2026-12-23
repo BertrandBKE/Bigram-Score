@@ -3,10 +3,10 @@
 // l'arc suit la largeur : les points de division gardent leur hauteur et leur
 // épaisseur d'origine, quelle que soit l'extension (aucune distorsion).
 
-import { ARC, arcSegments, arcDivisionPoints, isAbove } from '../core/arcs.js?v=216';
+import { ARC, arcSegments, arcDivisionPoints, isAbove } from '../core/arcs.js?v=217';
 import {
   GRID, PAGE_STEP, noteX, splitFlow, layoutSpec, systemRedYs, systemShiftY
-} from '../core/geometry.js?v=216';
+} from '../core/geometry.js?v=217';
 
 const fmt = v => Number(v).toFixed(4);
 
@@ -110,7 +110,7 @@ function pointTime(seg, beat) {
 
 export function arcSegmentMarkup(arc, seg, index, options = {}) {
   const { selected = false, draft = false, color = null, project = null,
-    pageStep = PAGE_STEP, spec = null, geom = null } = options;
+    pageStep = PAGE_STEP, spec = null, fromSpec = null, geom = null } = options;
   const x1 = noteX(seg.localStart);
   const x2 = noteX(seg.localEnd);
   if (!(x2 - x1 > 0.01)) return '';
@@ -147,17 +147,20 @@ export function arcSegmentMarkup(arc, seg, index, options = {}) {
     : '';
   const cls = ['arc', selected ? 'selected' : '', draft ? 'draft' : ''].filter(Boolean).join(' ');
   // La géométrie des segments reste page-locale (hauteurs éditées, chiffre) ;
-  // seul le groupe est translaté pour l'empilement des pages et, en vue
-  // couplée, pour changer de système sans jamais redessiner les points.
+  // seul le groupe est translaté pour l'empilement des pages et la projection
+  // affichée (vue couplée, ou piste piano en vue Partie), sans jamais
+  // redessiner les points. `fromSpec` est la spec de flux du score où les
+  // segments ont été découpés ; `to` est leur place à l'écran.
   let shiftX = 0;
   let shiftY = (seg.page ?? 0) * pageStep;
   if (typeof project === 'function') {
-    const spec0 = spec ?? undefined;
-    const from = splitFlow(seg.startBeat, spec0);
+    const fromSpec0 = fromSpec ?? spec ?? undefined;
+    const from = splitFlow(seg.startBeat, fromSpec0);
     const to = project(seg.startBeat, arc.trackId);
     shiftX += noteX(to.time) - noteX(from.time);
     shiftY += (to.page - from.page) * pageStep
-      + systemShiftY(from.system, to.system, spec0, geom?.spec ?? spec0, geom);
+      + systemShiftY(from.system, to.system,
+        fromSpec0, geom?.spec ?? spec ?? fromSpec0, geom);
   }
   const transform = (shiftX || shiftY)
     ? ` transform="translate(${fmt(shiftX)},${fmt(shiftY)})"` : '';

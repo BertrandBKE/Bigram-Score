@@ -2,11 +2,11 @@ import {
   GRID, VIEW, MEASURE, OCTAVE, STEP, MAX_FLOW_PAGES, COUPLED_VIEW, systemRedYs,
   PAGE_STEP, clampMidi, clampFlowBeat, nearestMidi, nearestNote, NOTE_NAMES,
   noteX, noteY, splitFlow, splitCoupled, coupledBeat, coupledPageOfBeat,
-  coupledWriteLimit, coupledResolveBeat, layoutInfo,
+  coupledWriteLimit, coupledResolveBeat, layoutInfo, scoreFlowSpec,
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=216';
+} from '../core/geometry.js?v=217';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,15 +15,15 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=216';
+} from '../core/score.js?v=217';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=216';
+} from '../core/arcs.js?v=217';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=216';
+} from '../render/arcglyphs.js?v=217';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -149,6 +149,9 @@ export function createEditor({
   const viewTransform = g => g?.transform
     ?? (g?.layout === 'coupled' ? COUPLED_VIEW : null);
   const specOf = g => g?.spec ?? layoutInfo({ layoutId: score.layout ?? 'landscape' }).spec;
+  // Spec de flux où les arcs sont stockés : indépendante de la vue affichée,
+  // pour qu'un arc créé, édité ou relu garde toujours sa page et son système.
+  const arcSpec = () => scoreFlowSpec(score);
   const project = (beat, trackId) => geometry().layout === 'coupled'
     ? splitCoupled(beat, trackId, geometry()) : splitFlow(beat, specOf(geometry()));
   // Le pas de flux est la hauteur d'une page divisée par le scale : c'est le
@@ -575,14 +578,18 @@ export function createEditor({
     const g = geometry();
     const step = flowPageStep(g);
     const baseY = (seg.page ?? 0) * step;
-    if (g.layout !== 'coupled') return { x: 0, y: baseY };
-    const spec = specOf(g);
-    const from = splitFlow(seg.startBeat, spec);
+    const storage = arcSpec();
+    const from = splitFlow(seg.startBeat, storage);
     const to = project(seg.startBeat, arc.trackId ?? activeTrack());
+    if (g.layout !== 'coupled' && from.page === to.page
+        && from.system === to.system && from.time === to.time
+        && systemShiftY(from.system, to.system, storage, g.spec, g) === 0) {
+      return { x: 0, y: baseY };
+    }
     return {
       x: noteX(to.time) - noteX(from.time),
       y: baseY + (to.page - from.page) * step
-        + systemShiftY(from.system, to.system, spec, g.spec, g)
+        + systemShiftY(from.system, to.system, storage, g.spec, g)
     };
   }
 
@@ -594,7 +601,7 @@ export function createEditor({
   }
 
   function arcHitsBox(arc, x1, y1, x2, y2) {
-    for (const seg of arcSegments(arc, geometry().spec)) {
+    for (const seg of arcSegments(arc, arcSpec())) {
       // La géométrie d'un segment reste locale à sa page ; le cadre, lui, est
       // en coordonnées absolues dans le SVG empilé.
       const shift = arcShift(seg, arc);
@@ -734,7 +741,7 @@ export function createEditor({
       }
       next.segments = segs;
       Object.assign(arc, next);
-      syncArcSegments(arc, g.spec);
+      syncArcSegments(arc, arcSpec());
     }
   }
 
@@ -915,7 +922,7 @@ export function createEditor({
   }
 
   function pasteData(data, targetBeat, doCheckpoint = true, skipConflicts = false) {
-    const spec = geometry().spec;
+    const spec = arcSpec();
     if (!data) return null;
     if (doCheckpoint) checkpoint();
     const delta = (Number(targetBeat) || 0) - data.anchor;
@@ -1118,7 +1125,7 @@ export function createEditor({
         }))
       };
     } else {
-      const seg = arcSegments(copyArc, geometry().spec)[0];
+      const seg = arcSegments(copyArc, arcSpec())[0];
       drag = {
         kind: 'arc', id: targetArcId, segment: 0, mode: 'body',
         checkpointed: true, altCopy: true,
@@ -1536,24 +1543,25 @@ export function createEditor({
       event.preventDefault();
       const g = geometry();
       const spec = specOf(g);
+      const storage = arcSpec();
       const raw = localBeat(p, systemAtY(flowLocalY(p.y), g.systems, g));
       const parent = innermostArc(localScore(), raw);
       const startBeat = snapBeat(localScore(), raw);
-      // Les points d'un arc sont toujours stockés en géométrie de flux : en
-      // vue couplée on retire le décalage réel du système affiché vers la
-      // ligne de flux (rang temporel du beat), jamais l'index de piste.
+      // Les points d'un arc sont toujours stockés en géométrie de flux du
+      // score : on retire le décalage réel du système affiché vers la ligne
+      // de flux (rang temporel du beat), jamais l'index de piste.
       const at = project(startBeat, activeTrack());
-      const flowSystem = splitFlow(startBeat, spec).system;
+      const flowSystem = splitFlow(startBeat, storage).system;
       const shownSystem = at.system;
       const originY = flowLocalY(p.y)
-        - (g.layout === 'coupled' ? systemShiftY(flowSystem, shownSystem, spec, g.spec, g) : 0);
+        - systemShiftY(flowSystem, shownSystem, storage, g.spec, g);
       arcDraft = {
         id: -1, page: flowPageOfY(p.y), startBeat, endBeat: startBeat,
         division: arcSettings.division, orientation: arcSettings.orientation,
         flowSystem,
         shownSystem,
         ...defaultArcGeometry(startBeat, startBeat, arcSettings.orientation,
-          parent?.id ?? null, originY, spec)
+          parent?.id ?? null, originY, storage)
       };
       renderer.setArcDraft(arcDraft, trackColor(activeTrack()), project);
       try { svg.setPointerCapture(event.pointerId); } catch (_) {}
@@ -1650,7 +1658,7 @@ export function createEditor({
       const arc = (score.arcs ?? []).find(a => a.id === arcTarget.id);
       if (!arc) return;
       if (!selected.has(`a:${arcTarget.id}`)) selectOnly(`a:${arcTarget.id}`);
-      const segs = arcSegments(arc, geometry().spec);
+      const segs = arcSegments(arc, arcSpec());
       const seg = segs[arcTarget.segment] ?? segs[0];
       drag = {
         kind: 'arc', id: arc.id, segment: segs.indexOf(seg),
@@ -1818,7 +1826,7 @@ export function createEditor({
     if (arcDraft) {
       const page = arcDraft.page ?? flowPageOfY(p.y);
       const g = geometry();
-      const spec = specOf(g);
+      const spec = arcSpec();
       // Le rang temporel de fin doit rester celui du système de l'arc, pas
       // celui sous le pointeur (sinon l'arc "saute" de rang en vue couplée).
       const shown = Number.isFinite(arcDraft.shownSystem)
@@ -1938,7 +1946,7 @@ export function createEditor({
           && !(handleResize && Math.abs(moveX) >= 0.01)) return;
       if (!drag.altCopy && !altActive(event) && mixed
           && Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
-      const segs = arcSegments(arc, geometry().spec);
+      const segs = arcSegments(arc, arcSpec());
       const seg = segs[drag.segment] ?? segs[0];
       if (!seg) return;
       const systems = geometry().systems;
@@ -2026,7 +2034,7 @@ export function createEditor({
           checkpoint(); drag.checkpointed = true;
         }
         if (drag.axisLock !== 'x' && Math.abs(moveY) >= 0.01) {
-          const current = arcSegments(arc, geometry().spec);
+          const current = arcSegments(arc, arcSpec());
           const target = current[drag.segment] ?? current[0];
           if (target) {
             if (drag.mode === 'left') {
@@ -2050,7 +2058,7 @@ export function createEditor({
         }
       }
       if (changed) {
-        syncArcSegments(arc, geometry().spec);
+        syncArcSegments(arc, arcSpec());
         refresh();
       }
       return;
@@ -2671,7 +2679,7 @@ export function createEditor({
       const changed = arcs.some(a => a.orientation !== o);
       if (!changed) return false;
       checkpoint();
-      for (const arc of arcs) setArcOrientation(arc, o, geometry().spec);
+      for (const arc of arcs) setArcOrientation(arc, o, arcSpec());
       arcSettings.orientation = o;
       refresh();
       return true;

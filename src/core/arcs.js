@@ -14,14 +14,23 @@
 import {
   GRID, MAX_FLOW_PAGES, COUPLED_SYSTEMS, systemRedYs,
   systemBounds, noteY, clampFlowBeat, splitFlow, splitCoupled,
-  flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec
-} from './geometry.js?v=216';
+  flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec,
+  scoreFlowSpec
+} from './geometry.js?v=217';
 
-// Un score porte son layout ; les fonctions d'arc acceptent aussi une spec
-// explicite. L'absence de layout signifie toujours le paysage historique.
+// Un score porte son layout et ses pistes ; les fonctions d'arc acceptent aussi
+// une spec explicite. Un objet score utilise TOUJOURS la spec de flux du score
+// (piano 4 octaves compris), jamais le layout générique : sinon un arc créé
+// puis relu se retrouve découpage sur une page différente.
 function specFor(value) {
   if (value?.beatsPerLine && value?.systems) return value;
+  if (Array.isArray(value?.tracks)) return scoreFlowSpec(value);
   return layoutSpec(value?.layout ?? 'landscape');
+}
+
+// Spécification de flux où sont stockés les segments d'arc d'un score.
+export function arcStorageSpec(score) {
+  return specFor(score);
 }
 
 export const ARC = Object.freeze({
@@ -322,9 +331,10 @@ export function syncArcSegments(arc, spec = null) {
 // système. Le côté est choisi selon la place disponible, à ~19 unités du
 // groupe de notes, toujours borné dans le système.
 export function placeArcsNearNotes(notes, arcs, geom,
-                                   projectBeat = beat => beat, fallbackLa = 69) {
-  const spec = geom?.spec ?? specFor(null);
-  const systems = geom?.systems ?? spec.systems;
+                                   projectBeat = beat => beat, fallbackLa = 69,
+                                   segmentSpec = null) {
+  const spec = segmentSpec ?? geom?.spec ?? specFor(null);
+  const systems = geom?.systems ?? (geom?.spec ?? spec).systems;
   const gap = ARC.numberGap + ARC.margin;
   const list = Array.isArray(notes) ? notes : [];
   for (const arc of arcs ?? []) {
@@ -347,7 +357,9 @@ export function placeArcsNearNotes(notes, arcs, geom,
         geom?.laMidis?.[seg.system] ?? fallbackLa, systems, 0, geom));
       const lo = Math.min(...ys);
       const hi = Math.max(...ys);
-      const bounds = systemBounds(seg.system, systems, spec, geom);
+      const bounds = segmentSpec && segmentSpec !== geom?.spec
+        ? systemBounds(seg.system, segmentSpec.systems, segmentSpec)
+        : systemBounds(seg.system, systems, spec, geom);
       const above = lo - bounds.top >= bounds.bottom - hi;
       const y = above
         ? Math.max(bounds.top + gap, lo - gap)

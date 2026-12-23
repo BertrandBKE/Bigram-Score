@@ -246,6 +246,20 @@ export function layoutSpec(id = 'landscape') {
   return LAYOUTS[id] ?? LAYOUTS.landscape;
 }
 
+// Spécification de flux d'un score, indépendante de la vue (pistes visibles ou
+// mode couplé). Une piste seule à 4 octaves change le nombre de systèmes et
+// donc la page d'un beat : c'est la seule référence pour découper les beats en
+// pages et en systèmes, notes comme arcs.
+export function scoreFlowSpec(score) {
+  const base = layoutSpec(score?.layout ?? 'landscape');
+  const tracks = Array.isArray(score?.tracks) ? score.tracks : [];
+  if (tracks.length === 1 && octavesForTrack(tracks[0]) === PIANO_OCTAVES) {
+    if (base.id === 'portrait') return PIANO_PORTRAIT_SPEC;
+    if (base.id === 'landscape') return PIANO_SPEC;
+  }
+  return base;
+}
+
 // Un piano seul garde 33 colonnes mais empile 4 systèmes de 4 octaves au lieu
 // de 5 systèmes de 3. 4 × 134,701 = 538,805 unités tiennent dans un A4 paysage
 // avec la même première ligne rouge : aucun facteur d'échelle n'est appliqué,
