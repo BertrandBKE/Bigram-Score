@@ -5,8 +5,8 @@
 // round-trip MIDI, pour absorber l'arrondi des tuplets impairs écrits en ticks
 // entiers (85/256) et les décalages PhotoScore → DAW ; les appels directs gardent EPS.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=217';
-import { measureAt, measureStartBeat } from '../core/score.js?v=217';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=218';
+import { measureAt, measureStartBeat } from '../core/score.js?v=218';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram

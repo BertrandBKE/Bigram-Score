@@ -7,11 +7,11 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=217';
+} from './geometry.js?v=218';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains
-} from './arcs.js?v=217';
+} from './arcs.js?v=218';
 
 let nextId = 1;
 
@@ -784,23 +784,20 @@ export function reflowTrackRegister(score, trackId = score.activeTrackId ?? 1, n
         // notes de suite partagent un seul signe, pas un signe par note.
         const first = group[0];
         const last = group[group.length - 1];
-        let start = first.beat;
-        let end = last.beat;
         // Les notes d'un même accord ont le même beat : elles font partie du
         // SOE, on ne les compte pas comme voisines à exclure.
         const prev = sorted.slice(0, first.order)
           .reverse().find(n => n.beat < first.beat - 1e-6);
         const next = sorted.slice(last.order + 1)
           .find(n => n.beat > last.beat + 1e-6);
-        if (new Set(group.map(n => n.beat)).size === 1) {
-          // Une attaque isolée (même en accord) : le signe s'étale d'une demi-subdivision de chaque
-          // côté, mais rentre jusqu'à 2 millionièmes de temps pour ne jamais
-          // recouvrir une note voisine qui ne franchit pas la ligne rouge.
-          start -= minLength / 2;
-          end += minLength / 2;
-          if (prev && start <= prev.beat + 1e-6) start = prev.beat + 2e-6;
-          if (next && end >= next.beat - 1e-6) end = next.beat - 2e-6;
-        }
+        // Même cadrage que les SOE créés à la main : une petite marge visuelle
+        // (0,25 temps) avant la première note et après la dernière, bornée pour
+        // ne jamais absorber une note voisine qui ne franchit pas la rouge.
+        let start = first.beat - SOE_MARGIN;
+        let end = last.beat + SOE_MARGIN;
+        if (prev && start <= prev.beat + 1e-6) start = prev.beat + 2e-6;
+        if (next && end >= next.beat - 1e-6) end = next.beat - 2e-6;
+        if (end <= start + 1e-6) end = last.beat + Math.min(SOE_MARGIN, 1e-3);
         const span = addOctaveSpan(score, {
           startBeat: start, endBeat: end, direction, auto: true, trackId: id,
           la, minOffset: bounds.minOffset, maxOffset: bounds.maxOffset
@@ -912,12 +909,10 @@ export function systemEndBeat(score, beat) {
 
 function normalizeSpan(score, span) {
   const direction = span.direction === 'up' ? 'up' : 'down';
-  const minLength = roundSpanBeat(1 / MEASURE.defaultSubdivision);
   let start = Math.max(0, roundSpanBeat(span.startBeat));
-  // Un SOE automatique peut être un peu plus court qu'une subdivision quand
-  // deux notes graves l'encadrent : il reste lisible mais ne les recouvre pas.
-  let end = Math.max(start + (span.auto ? minLength / 2 : minLength),
-    roundSpanBeat(span.endBeat));
+  // Pas de durée minimale imposée : un SOE cadré entre deux attaques voisines
+  // qui ne franchissent pas la rouge peut être très court sans les absorber.
+  let end = Math.max(start + 1e-6, roundSpanBeat(span.endBeat));
   for (const other of score.octaveSpans ?? []) {
     if (other.id === span.id || other.direction !== direction) continue;
     if (start <= other.endBeat + 1e-6 && end >= other.startBeat - 1e-6) {
@@ -1016,42 +1011,111 @@ export function syncOctaveSpans(score) {
   });
 }
 
-// Beats d'un SOE manuel qui franchissent réellement la rouge normale. Un
-// accord entier suit le signe dès que l'une de ses notes le justifie.
-function eligibleSpanBeats(score, span, startBeat, endBeat) {
+const SOE_MARGIN = 1 / (MEASURE.defaultSubdivision * 2); // 0,25 temps
+
+function spanNoteCrosses(score, note, direction) {
+  const reg = trackRegister(score, note.trackId ?? 1);
+  const la = trackLaMidi(score, note.trackId ?? 1);
+  const midi = Number(note.midi);
+  const shift = octaveShiftOf(direction);
+  return shift > 0 ? midi > la + reg.maxOffset : midi < la + reg.minOffset;
+}
+
+function spanAttackCrosses(score, notesAtBeat, direction) {
+  return notesAtBeat.some(n => spanNoteCrosses(score, n, direction));
+}
+
+function sortedSpanAttacks(score, startBeat = -Infinity, endBeat = Infinity) {
   const byBeat = new Map();
   for (const n of score.notes ?? []) {
-    if (n.beat < startBeat - 1e-6 || n.beat > endBeat + 1e-6) continue;
-    if (!byBeat.has(n.beat)) byBeat.set(n.beat, []);
-    byBeat.get(n.beat).push(n);
+    const beat = Number(n.beat);
+    if (!Number.isFinite(beat) || beat < startBeat - 1e-6 || beat > endBeat + 1e-6) continue;
+    if (!byBeat.has(beat)) byBeat.set(beat, []);
+    byBeat.get(beat).push(n);
   }
-  const shift = octaveShiftOf(span.direction);
   return [...byBeat.entries()]
-    .map(([beat, notes]) => ({ beat,
-      ok: notes.some(n => {
-        const reg = trackRegister(score, n.trackId ?? 1);
-        const la = trackLaMidi(score, n.trackId ?? 1);
-        const midi = Number(n.midi);
-        return shift > 0 ? midi > la + reg.maxOffset : midi < la + reg.minOffset;
-      }) }))
+    .map(([beat, notes]) => ({ beat, notes }))
     .sort((a, b) => a.beat - b.beat);
 }
 
-// Recale un SOE NOUVEAU sur la première série continue de notes qui dépassent
-// la rouge : les notes sur la rouge (Ko = 87 ici) restent dehors. Le
-// redimensionnement par poignée est plus libre (voir resizeSpanRange).
+function frameSpanRun(score, direction, attacks, firstIndex, lastIndex) {
+  const first = attacks[firstIndex];
+  const last = attacks[lastIndex];
+  if (!first || !last) return null;
+  let start = first.beat - SOE_MARGIN;
+  let end = last.beat + SOE_MARGIN;
+  // Ne jamais absorber une attaque voisine qui ne franchit pas la ligne rouge.
+  for (let i = firstIndex - 1; i >= 0; i--) {
+    const prev = attacks[i];
+    if (prev.beat < first.beat - 1e-6) {
+      if (!spanAttackCrosses(score, prev.notes, direction) && start <= prev.beat + 1e-6) {
+        start = prev.beat + 2e-6;
+      }
+      break;
+    }
+  }
+  for (let i = lastIndex + 1; i < attacks.length; i++) {
+    const next = attacks[i];
+    if (next.beat > last.beat + 1e-6) {
+      if (!spanAttackCrosses(score, next.notes, direction) && end >= next.beat - 1e-6) {
+        end = next.beat - 2e-6;
+      }
+      break;
+    }
+  }
+  if (end <= start + 1e-6) end = last.beat + Math.min(SOE_MARGIN, 1e-3);
+  return { startBeat: start, endBeat: end };
+}
+
+// Limites du système qui contient `beat` : un SOE créé à la main ne franchit
+// pas la ligne rouge de fin de système, même si les notes suivantes franchissent
+// aussi la rouge sur le système d'après.
+function spanSystemBounds(score, beat) {
+  const spec = scoreSpec(score);
+  const { page, system } = splitFlow(beat, spec);
+  const playable = spec.playablePerLine ?? Math.max(1, spec.beatsPerLine - 1);
+  return {
+    start: page * spec.pageBeats + system * playable,
+    end: systemBoundaryBeat(page, system, spec) - 1e-6
+  };
+}
+
+function framedSpanForBeat(score, beat, direction) {
+  const { start, end } = spanSystemBounds(score, beat);
+  const attacks = sortedSpanAttacks(score, start, end);
+  const idx = attacks.findIndex(a => Math.abs(a.beat - beat) < 1e-6);
+  if (idx < 0 || !spanAttackCrosses(score, attacks[idx].notes, direction)) return null;
+  let first = idx;
+  let last = idx;
+  while (first > 0 && spanAttackCrosses(score, attacks[first - 1].notes, direction)) first--;
+  while (last + 1 < attacks.length && spanAttackCrosses(score, attacks[last + 1].notes, direction)) last++;
+  return frameSpanRun(score, direction, attacks, first, last);
+}
+
+// Beats d'un SOE manuel qui franchissent réellement la rouge normale. Un
+// accord entier suit le signe dès que l'une de ses notes le justifie.
+function eligibleSpanBeats(score, span, startBeat, endBeat) {
+  const attacks = sortedSpanAttacks(score, startBeat, endBeat);
+  return attacks.map(({ beat, notes }) => ({
+    beat,
+    ok: spanAttackCrosses(score, notes, span.direction)
+  }));
+}
+
+// Recale un SOE NOUVEAU sur la suite continue de notes qui dépassent la rouge.
+// La marge visuelle (0,25 temps) place le signe juste avant la première note et
+// juste après la dernière, sans jamais absorber une note voisine non concernée.
 function clampManualSpan(score, span) {
-  const beats = eligibleSpanBeats(score, span, span.startBeat, span.endBeat);
-  // Sans note dans la plage, il n'y a rien à exclure : la portée posée à la
-  // main reste libre de s'étirer sur les beats vides.
-  if (!beats.length) return { ...span };
-  const first = beats.find(item => item.ok);
-  if (!first) return null;
-  // On ne recule que devant une note réellement posée sur la rouge. Le reste
-  // de la plage peut rester vide : le signe garde alors son étendue visuelle.
-  const bad = beats.find(item => !item.ok && item.beat > first.beat + 1e-6);
-  const end = bad ? Math.min(span.endBeat, bad.beat - 2e-6) : span.endBeat;
-  return { ...span, startBeat: first.beat, endBeat: end };
+  const sys = spanSystemBounds(score, span.startBeat);
+  const attacks = sortedSpanAttacks(score,
+    Math.max(span.startBeat, sys.start), Math.min(span.endBeat, sys.end));
+  if (!attacks.length) return { ...span };
+  const first = attacks.findIndex(item => spanAttackCrosses(score, item.notes, span.direction));
+  if (first < 0) return null;
+  let last = first;
+  while (last + 1 < attacks.length && spanAttackCrosses(score, attacks[last + 1].notes, span.direction)) last++;
+  const range = frameSpanRun(score, span.direction, attacks, first, last);
+  return range ? { ...span, ...range } : null;
 }
 
 // Un SOE déjà posé peut être étiré par ses poignées sur des notes plus graves
@@ -1066,15 +1130,24 @@ function resizeSpanRange(score, span) {
 }
 
 export function ensureOctaveSpan(score, beat, direction) {
-  const end = systemEndBeat(score, beat);
+  const framed = framedSpanForBeat(score, beat, direction);
+  const fallbackEnd = Math.max(beat + 2e-6, systemEndBeat(score, beat));
+  // Le beat visé peut être posé sur la rouge (ou devant) : dans ce cas on
+  // recale quand même sur la première note qui franchit réellement la ligne.
+  const fallback = clampManualSpan(score, {
+    startBeat: beat, endBeat: fallbackEnd, direction
+  }) ?? { startBeat: beat, endBeat: fallbackEnd };
+  const range = framed ?? fallback;
   const existing = (score.octaveSpans ?? []).find(s => s.direction === direction
     && beat >= s.startBeat - 1e-6 && beat <= s.endBeat + 1e-6);
   if (existing) {
-    if (end > existing.endBeat) existing.endBeat = end;
+    // Ne pas déformer un SOE existant (surtout s'il a été ajusté à la main) :
+    // on l'élargit seulement pour couvrir la suite de notes concernée.
+    if (range.startBeat < existing.startBeat - 1e-6) existing.startBeat = range.startBeat;
+    if (range.endBeat > existing.endBeat + 1e-6) existing.endBeat = range.endBeat;
     return existing;
   }
-  const span = clampManualSpan(score, { startBeat: beat, endBeat: end, direction });
-  return span ? addOctaveSpan(score, span) : null;
+  return addOctaveSpan(score, { startBeat: range.startBeat, endBeat: range.endBeat, direction });
 }
 
 export function clampNoteMidi(score, midi, beat, trackId = null) {

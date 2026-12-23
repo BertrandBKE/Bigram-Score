@@ -20,7 +20,7 @@ import {
   PIANO_SPEC, PIANO_PORTRAIT_SPEC, PIANO_PORTRAIT_SYSTEMS,
   PIANO_OCTAVES, PIANO_SYSTEM_HEIGHT, REGISTER_PIANO, CURSOR_LINE,
   systemTopY, systemShiftY
-} from './src/core/geometry.js?v=217';
+} from './src/core/geometry.js?v=218';
 import {
   createScore, addNote, moveNote, removeNote, cloneScore, restoreScore, serialize, parse,
   clampSwing, swingDelay, swingBeat, swingLocked,
@@ -36,43 +36,43 @@ import {
   octaveShiftAtBeat, clampNoteMidi, addOctaveSpan, removeOctaveSpan,
   resizeOctaveSpan, syncOctaveSpans, ensureOctaveSpan, systemEndBeat,
   reflowTrackRegister, LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
-} from './src/core/score.js?v=217';
-import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=217';
+} from './src/core/score.js?v=218';
+import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=218';
 import {
   ARC, ORIENTATIONS, createArc, removeArc, arcConflict, arcContains, isAbove,
   arcDivisionPoints, arcSegments, innermostArc, activeDivisionAt,
   snapToArc, syncArcSegments, setArcOrientation, arcStorageSpec
-} from './src/core/arcs.js?v=217';
-import { createRenderer } from './src/render/renderer.js?v=217';
-import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=217';
+} from './src/core/arcs.js?v=218';
+import { createRenderer } from './src/render/renderer.js?v=218';
+import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=218';
 import {
   arcIconMarkup, arcMarkup, curveY, arcNumberBase, arcNumberRect, arcSegmentSelectionGeometry,
   ARC_NUMBER_GAP
-} from './src/render/arcglyphs.js?v=217';
-import { createEditor } from './src/interaction/editor.js?v=217';
+} from './src/render/arcglyphs.js?v=218';
+import { createEditor } from './src/interaction/editor.js?v=218';
 import {
   createZoom, viewFor, focusCenter, BUTTON_STEP, MIN_ZOOM, MAX_ZOOM, EDIT_ZOOM
-} from './src/interaction/zoom.js?v=217';
-import { createMixer } from './src/interaction/mixer.js?v=217';
+} from './src/interaction/zoom.js?v=218';
+import { createMixer } from './src/interaction/mixer.js?v=218';
 import {
   bindPlayShortcut, isPlayKey, bindPageNavigation, isPageKey,
   bindEnterShortcut, isEnterKey,
   bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry
-} from './src/interaction/shortcuts.js?v=217';
+} from './src/interaction/shortcuts.js?v=218';
 import {
   canPickWritableJson, pickJsonFile, writeJsonToHandle, downloadJson, saveJson
-} from './src/interaction/fileSave.js?v=217';
-import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=217';
+} from './src/interaction/fileSave.js?v=218';
+import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=218';
 import {
   createAudioEngine, SOUND_NAMES, soundLabel, playedMidi,
   PLAY_OCTAVE_SHIFT, PLAY_OCTAVE_SHIFTS
-} from './src/midi/audio.js?v=217';
+} from './src/midi/audio.js?v=218';
 import {
   parseSmf, tickToBeat, applyConductor, notesFromSmf, importSmf,
   importSmfProgressive, subdivisionFromOnsets
-} from './src/midi/smf.js?v=217';
-import { detectArcs, applyArcs } from './src/midi/arcDetection.js?v=217';
-import { exportSmf } from './src/midi/exportsmf.js?v=217';
+} from './src/midi/smf.js?v=218';
+import { detectArcs, applyArcs } from './src/midi/arcDetection.js?v=218';
+import { exportSmf } from './src/midi/exportsmf.js?v=218';
 
 const out = document.getElementById('out');
 const _params = new URLSearchParams(location.search);
@@ -920,7 +920,7 @@ const dashCenters = dashEls.map(l => (Number(l.getAttribute('y1')) + Number(l.ge
 ok('aucun tiret sur les lignes rouges de frontière',
   dashCenters.every(y => SYSTEM_RED_YS.every(red => Math.abs(y - red) > 1e-3)),
   dashCenters.filter(y => SYSTEM_RED_YS.some(red => Math.abs(y - red) <= 1e-3)).slice(0, 5));
-const cssSource = await fetch('./styles.css?v=217').then(response => response.text());
+const cssSource = await fetch('./styles.css?v=218').then(response => response.text());
 ok('tirets intermédiaires : hauteur 1,2 et trait 0,75',
   dashEls.every(l => near(Number(l.getAttribute('y2')) - Number(l.getAttribute('y1')), 1.2, 1e-3))
   && cssSource.includes('.subdiv-dash { stroke: rgba(0,0,0,.6); stroke-width: .75;'),
@@ -3755,7 +3755,7 @@ const trackedVoice = engine.noteOn(69, null, 100, 'piano', 2);
 ok('noteOn étiquette la voix avec la piste pour son bus de volume',
   trackedVoice?.trackId === 2, trackedVoice && { trackId: trackedVoice.trackId });
 engine.noteOff(69, null, trackedVoice);
-const mainSource = await fetch('./src/main.js?v=217').then(response => response.text());
+const mainSource = await fetch('./src/main.js?v=218').then(response => response.text());
 const v137BeatL = 57;
 const v137BeatP = convertLayoutBeat(v137BeatL, PIANO_SPEC, PIANO_PORTRAIT_SPEC);
 const v137Back = convertLayoutBeat(v137BeatP, PIANO_PORTRAIT_SPEC, PIANO_SPEC);
@@ -3766,14 +3766,14 @@ ok('mixer principal relié au moteur audio pour les faders',
   /createMixer\(\{[^}]*\baudio,\s*onChange/.test(mainSource),
   mainSource.slice(mainSource.indexOf('createMixer({'),
     mainSource.indexOf('createMixer({') + 120));
-const indexSource = await fetch('./index.html?v=217').then(response => response.text());
-const editorSource = await fetch('./src/interaction/editor.js?v=217').then(response => response.text());
-const geometrySource = await fetch('./src/core/geometry.js?v=217').then(response => response.text());
-const arcsSource = await fetch('./src/core/arcs.js?v=217').then(response => response.text());
+const indexSource = await fetch('./index.html?v=218').then(response => response.text());
+const editorSource = await fetch('./src/interaction/editor.js?v=218').then(response => response.text());
+const geometrySource = await fetch('./src/core/geometry.js?v=218').then(response => response.text());
+const arcsSource = await fetch('./src/core/arcs.js?v=218').then(response => response.text());
 ok('aucune confirmation d’arc dans le code',
   !mainSource.includes('window.confirm') && !editorSource.includes('window.confirm'),
   [mainSource.includes('window.confirm'), editorSource.includes('window.confirm')]);
-const arcCssSource = await fetch('./styles.css?v=217').then(response => response.text());
+const arcCssSource = await fetch('./styles.css?v=218').then(response => response.text());
 ok('icônes compactes sur fond papier contrasté, sans libellé',
   /\.arc-orient button\s*\{[^}]*background:\s*#f4f1e8/.test(arcCssSource)
   && /\.arc-orient button\s*\{[^}]*min-width:\s*36px/.test(arcCssSource)
@@ -5031,7 +5031,7 @@ const surfaceRenderer = createRenderer(surfaceSvg);
 const surfaceScore = createScore(69);
 addNote(surfaceScore, 69, 170);
 surfaceRenderer.render(surfaceScore);
-const surfaceSource = await fetch('./src/render/renderer.js?v=217').then(r => r.text());
+const surfaceSource = await fetch('./src/render/renderer.js?v=218').then(r => r.text());
 ok('surface métal : motif bleu périodique, sans filtre coûteux',
   !!surfaceSvg.querySelector('#bigram-metal #metal-blue')
   && !!surfaceSvg.querySelector('#bigram-metal #metal-sheen')
@@ -5883,8 +5883,8 @@ ok('libellés en noir, sans point ni rectangle',
     && getComputedStyle(g.querySelector('.track-label-name')).fill === 'rgb(0, 0, 0)'),
   labelGroups.map(g => g.querySelector('.track-label-name')?.outerHTML));
 const [labelRendererSource, labelMixerSource] = await Promise.all([
-  fetch('./src/render/renderer.js?v=217').then(r => r.text()),
-  fetch('./src/interaction/mixer.js?v=217').then(r => r.text())
+  fetch('./src/render/renderer.js?v=218').then(r => r.text()),
+  fetch('./src/interaction/mixer.js?v=218').then(r => r.text())
 ]);
 ok('nom de piste : 24 caractères max, deux lignes sur l’espace central',
   labelRendererSource.includes('.slice(0, 24)')
@@ -6443,7 +6443,7 @@ ok('paysage : setPage recadre la page avec le ratio de fenêtre',
   && near(frameLandscapeBox[2], VIEW.width, 1e-6)
   && near(frameLandscapeBox[3], VIEW.width * 400 / 595.28, 1e-3),
   frameLandscapeBox);
-const zoomSource = await fetch('./src/interaction/zoom.js?v=217')
+const zoomSource = await fetch('./src/interaction/zoom.js?v=218')
   .then(response => response.text());
 ok('zoom : ratio de fenêtre et alignTopY présents',
   zoomSource.includes('viewportAspect')
@@ -6852,7 +6852,8 @@ const createAbove = addNote(createClampScore, 90, 4);
 createAbove.midi = 90;
 const createdClamp = ensureOctaveSpan(createClampScore, 3.5, 'down');
 ok('v152 : la création reste recalée sur la première note au-delà de la rouge',
-  !!createdClamp && near(createdClamp.startBeat, 4, 1e-6),
+  !!createdClamp && near(createdClamp.startBeat, 3.75, 1e-6)
+  && near(createdClamp.endBeat, 4.25, 1e-6),
   createdClamp);
 
 // Le redimensionnement est plus libre : on peut recouvrir une note plus grave
@@ -7391,7 +7392,7 @@ ok('v202 : triolet à cheval sur la barre conservé',
   v202TripletArcs.map(a => [a.startBeat, a.endBeat, a.division]));
 
 // --- Import du premier exemple réel (fichier monophonie simple) ------------
-const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=217');
+const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=218');
 ok('fixture MIDI servie en HTTP', fixtureResponse.ok, fixtureResponse.status);
 const fixtureBytes = new Uint8Array(await fixtureResponse.arrayBuffer());
 const fixtureConductor = parseSmf(fixtureBytes);
@@ -7479,7 +7480,7 @@ fixtureRenderer.render(fixtureScore);
 ok('rendu de la fixture : 430 têtes visibles',
   fixtureSvg.querySelectorAll('#notes .note').length === 430,
   fixtureSvg.querySelectorAll('#notes .note').length);
-const mainJsSource = await fetch('./src/main.js?v=217').then(r => r.text());
+const mainJsSource = await fetch('./src/main.js?v=218').then(r => r.text());
 ok('main.js câble les cinq modes démo MIDI sans bouton',
   mainJsSource.includes('DEMO_MIDI')
   && mainJsSource.includes("URLSearchParams(location.search).get('demo')")
@@ -7493,7 +7494,7 @@ ok('main.js câble les cinq modes démo MIDI sans bouton',
 if (FAST) {
   skip('fixture Cuadritone 2 (631 notes, lourd)');
 } else {
-  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=217');
+  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=218');
   ok('fixture Cuadritone 2 servie en HTTP', cu2Response.ok, cu2Response.status);
   const cu2Bytes = new Uint8Array(await cu2Response.arrayBuffer());
   const cu2Conductor = parseSmf(cu2Bytes);
@@ -7556,7 +7557,7 @@ ok('subdivision bornée : triolets et attaque unique gardent la base',
   { triplet: subdivisionFromOnsets([{ beat: 1 / 3 }, { beat: 2 / 3 }]) });
 
 // --- Exemple au tempo et à l'unité différents : Acuarela do Brasil ----------
-const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=217');
+const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=218');
 ok('fixture Acuarela servie en HTTP', acResponse.ok, acResponse.status);
 const acBytes = new Uint8Array(await acResponse.arrayBuffer());
 const acConductor = parseSmf(acBytes);
@@ -7622,7 +7623,7 @@ ok('aller-retour JSON conserve les 163 notes importées',
   { count: acRoundtrip.notes.length, last: acRoundtrip.notes.at(-1) });
 
 // --- Exp Chain 1 : vrai multipiste, mesure 4/2 à 226 bpm -------------------
-const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=217');
+const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=218');
 ok('fixture Exp Chain 1 servie en HTTP', exResponse.ok, exResponse.status);
 const exBytes = new Uint8Array(await exResponse.arrayBuffer());
 const exConductor = parseSmf(exBytes);
@@ -8296,10 +8297,10 @@ ok('v132 : import progressif en lots de 500, têtes puis fins',
 
 const [v132SmfSource, v132SeqSource, v132ScoreSource, v132MainSource]
   = await Promise.all([
-  fetch('./src/midi/smf.js?v=217').then(r => r.text()),
-  fetch('./src/midi/sequencer.js?v=217').then(r => r.text()),
-  fetch('./src/core/score.js?v=217').then(r => r.text()),
-  fetch('./src/main.js?v=217').then(r => r.text())
+  fetch('./src/midi/smf.js?v=218').then(r => r.text()),
+  fetch('./src/midi/sequencer.js?v=218').then(r => r.text()),
+  fetch('./src/core/score.js?v=218').then(r => r.text()),
+  fetch('./src/main.js?v=218').then(r => r.text())
 ]);
 ok('v132 : index de notes partagé par import et lecture',
   v132ScoreSource.includes('beginNoteCache')
@@ -8313,13 +8314,13 @@ ok('v132 : index de notes partagé par import et lecture',
 
 
 // --- v133 : Beethoven en fixture de démonstration ---------------------------
-const v133MainSource = await fetch('./src/main.js?v=217').then(r => r.text());
+const v133MainSource = await fetch('./src/main.js?v=218').then(r => r.text());
 let v133BeethovenBytes = null;
 let v133BeethovenScore = null;
 if (FAST) {
   skip('fixture Beethoven (1256 notes, lourd)');
 } else {
-  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=217');
+  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=218');
   ok('fixture Beethoven servie en HTTP', v133BeethovenResponse.ok,
     v133BeethovenResponse.status);
   v133BeethovenBytes = new Uint8Array(await v133BeethovenResponse.arrayBuffer());
@@ -8415,8 +8416,8 @@ if (FAST) {
 }
 
 const [v135SmfSource, v135ArcSource] = await Promise.all([
-  fetch('./src/midi/smf.js?v=217').then(r => r.text()),
-  fetch('./src/midi/arcDetection.js?v=217').then(r => r.text())
+  fetch('./src/midi/smf.js?v=218').then(r => r.text()),
+  fetch('./src/midi/arcDetection.js?v=218').then(r => r.text())
 ]);
 ok('v135 : arcs avant les notes, fins snappées, recherche par cases occupées',
   v135SmfSource.includes('applyArcs(score, conductor.noteEvents')
@@ -8486,8 +8487,8 @@ if (FAST) {
 }
 
 const [v135CoreArcSource, v135ScoreSource] = await Promise.all([
-  fetch('./src/core/arcs.js?v=217').then(r => r.text()),
-  fetch('./src/core/score.js?v=217').then(r => r.text())
+  fetch('./src/core/arcs.js?v=218').then(r => r.text()),
+  fetch('./src/core/score.js?v=218').then(r => r.text())
 ]);
 ok('v135 : arcs reconstruits dans la spec du score et plus large gagne',
   v135ArcSource.includes('_rank: [n, -(B - A), A]')
@@ -8749,7 +8750,7 @@ let v140Bytes = null;
 if (FAST) {
   skip('v152 : fixture Beethoven violon/SOE (lourd)');
 } else {
-  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=217');
+  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=218');
   ok('v152 : fixture Beethoven servie en HTTP', v140FixtureResponse.ok,
     v140FixtureResponse.status);
   v140Bytes = new Uint8Array(await v140FixtureResponse.arrayBuffer());
@@ -8797,9 +8798,9 @@ if (FAST) {
   const v140FirstCross = v140SourceNotes.find(n => v140AboveRed(n.midi)).beat;
   ok('v152 : aucun SOE avant le premier franchissement de la rouge haute',
     near(v140FirstCross, 69, 1e-6)
-    && v140Real.octaveSpans.every(s => s.startBeat >= v140FirstCross - 1e-6)
-    && near(v140Real.octaveSpans[0].startBeat, 69, 1e-6)
-    && near(v140Real.octaveSpans[0].endBeat, 70, 1e-6),
+    && v140Real.octaveSpans.every(s => s.endBeat >= v140FirstCross - 1e-6)
+    && near(v140Real.octaveSpans[0].startBeat, 68.75, 1e-6)
+    && near(v140Real.octaveSpans[0].endBeat, 70.25, 1e-6),
     { firstCross: v140FirstCross, firstSoe: {
       start: v140Real.octaveSpans[0].startBeat,
       end: v140Real.octaveSpans[0].endBeat } });
@@ -8868,8 +8869,8 @@ if (FAST) {
 
 }
 
-const v140MixerSource = await fetch('./src/interaction/mixer.js?v=217').then(r => r.text());
-const v140SmfSource = await fetch('./src/midi/smf.js?v=217').then(r => r.text());
+const v140MixerSource = await fetch('./src/interaction/mixer.js?v=218').then(r => r.text());
+const v140SmfSource = await fetch('./src/midi/smf.js?v=218').then(r => r.text());
 ok('v152 : mixer et import recentrent la piste quand le son change',
   v140MixerSource.includes('reflowTrackRegister(score, track.id)')
   && v140SmfSource.includes('reflowTrackRegister(score, track.id, items)')
@@ -8900,8 +8901,8 @@ ok('v153 : import SOE, seuil strict, un seul signe et MIDI inchangé',
   && v153Score.octaveSpans.length === 1
   && v153Score.octaveSpans[0].auto === true
   && v153Score.octaveSpans[0].direction === 'down'
-  && near(v153Score.octaveSpans[0].startBeat, 2.5, 1e-6)
-  && near(v153Score.octaveSpans[0].endBeat, 3, 1e-6)
+  && near(v153Score.octaveSpans[0].startBeat, 2.25, 1e-6)
+  && near(v153Score.octaveSpans[0].endBeat, 3.25, 1e-6)
   && octaveShiftAtBeat(v153Score, 2) === 0
   && octaveShiftAtBeat(v153Score, 2.5) === 12
   && JSON.stringify(buildEvents(v153Score).map(e => e.midi))
@@ -8950,8 +8951,8 @@ ok('v153 : seuil grave strict, une seule portée basse pour 50 et 49',
   v153LowScore.laMidi === 69
   && v153LowScore.octaveSpans.length === 1
   && v153LowScore.octaveSpans[0].direction === 'up'
-  && near(v153LowScore.octaveSpans[0].startBeat, 1.5, 1e-6)
-  && near(v153LowScore.octaveSpans[0].endBeat, 2, 1e-6)
+  && near(v153LowScore.octaveSpans[0].startBeat, 1.25, 1e-6)
+  && near(v153LowScore.octaveSpans[0].endBeat, 2.25, 1e-6)
   && octaveShiftAtBeat(v153LowScore, 2.5) === 0
   && octaveShiftAtBeat(v153LowScore, 1.5) === -12
   && JSON.stringify(v153LowScore.notes.map(n => n.midi))
@@ -9165,7 +9166,7 @@ const v170Portrait = buildPrintPages(v170PdfSvg, {
 ok('v170 : le portrait inverse les dimensions A4',
   near(v170Portrait.widthMm, 210, 0.1) && near(v170Portrait.heightMm, 297, 0.1),
   [v170Portrait.widthMm, v170Portrait.heightMm]);
-const v170PdfSource = await fetch('./src/render/pdfprint.js?v=217').then(r => r.text());
+const v170PdfSource = await fetch('./src/render/pdfprint.js?v=218').then(r => r.text());
 const v170NativePrint = window.print;
 let v170PrintCalls = 0;
 window.print = () => { v170PrintCalls++; };
@@ -9232,13 +9233,13 @@ ok('v171 : couleurs propres conservées pour les arcs et la SOE',
   v171Colors.span === 'rgb(237, 32, 36)'
   && v171Colors.arc === 'rgb(37, 99, 235)',
   v171Colors);
-const v171CssSource = await fetch('./styles.css?v=217').then(r => r.text());
+const v171CssSource = await fetch('./styles.css?v=218').then(r => r.text());
 v171ColorPrint.container.remove();
 v171ColorSvg.remove();
 v171Style.remove();
 
 // --- v172 : import/export MIDI ---------------------------------------------
-const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=217').then(r => r.text());
+const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=218').then(r => r.text());
 
 const v172Score = createScore(69);
 const v172PianoA = addNote(v172Score, 69, 0);
@@ -9300,8 +9301,8 @@ ok('v172 : réimport du .mid exporté retrouve hauteurs et beats de lecture',
     expected: v172Expected.map(e => [e.midi, e.start]) });
 
 // --- v204 : La central par piste, registre entendu sans déplacement --------
-const v204ScoreSource = await fetch('./src/core/score.js?v=217').then(r => r.text());
-const v204MixerSource = await fetch('./src/interaction/mixer.js?v=217').then(r => r.text());
+const v204ScoreSource = await fetch('./src/core/score.js?v=218').then(r => r.text());
+const v204MixerSource = await fetch('./src/interaction/mixer.js?v=218').then(r => r.text());
 
 ok('v204 : le cœur et le mixer exposent le réglage de La central',
   v204ScoreSource.includes('export function setTrackCentralLa')
@@ -9902,10 +9903,10 @@ function v209Events(score) {
     trackId: e.trackId
   }));
 }
-const v209ScoreSource = await fetch('./src/core/score.js?v=217').then(r => r.text());
-const v209SeqSource = await fetch('./src/midi/sequencer.js?v=217').then(r => r.text());
-const v209MainSource = await fetch('./src/main.js?v=217').then(r => r.text());
-const v209CssSource = await fetch('./styles.css?v=217').then(r => r.text());
+const v209ScoreSource = await fetch('./src/core/score.js?v=218').then(r => r.text());
+const v209SeqSource = await fetch('./src/midi/sequencer.js?v=218').then(r => r.text());
+const v209MainSource = await fetch('./src/main.js?v=218').then(r => r.text());
+const v209CssSource = await fetch('./styles.css?v=218').then(r => r.text());
 ok('v209 : swing partagé entre le cœur et le séquenceur',
   v209ScoreSource.includes('export function clampSwing')
   && v209ScoreSource.includes('export function swingBeat')
@@ -10446,6 +10447,140 @@ ok('v217 : rendu projette l’arc depuis sa spec de stockage, sans double décal
   && Math.abs(Number(v217Shift[2]) - v217ExpectedShift) < 1e-3
   && Math.abs(v217ExpectedShift - v217Step) > 10,
   { shift: v217Shift?.slice(1), expected: v217ExpectedShift, step: v217Step });
+
+// --- v218 : SOE cadré sur les notes (marges 0,25 temps) ---------------------
+// Cas rapporté (SOE case.json) : une série de notes au-delà de la rouge ne doit
+// plus créer un SOE qui part du milieu de la première note et traverse la
+// dernière jusqu'à la fin du système.
+const v218Score = createScore(69);
+v218Score.layout = 'landscape';
+for (const [id, beat, midi] of [[1,6.5,90],[2,7.5,92],[3,8.5,89],[4,9,92]]) {
+  const n = addNote(v218Score, 69, beat); n.id = id; n.midi = midi;
+}
+const v218Span = ensureOctaveSpan(v218Score, 6.5, 'down');
+ok('v218 : création SOE cadrée autour des notes (avant/après)',
+  !!v218Span && v218Score.octaveSpans.length === 1
+  && near(v218Span.startBeat, 6.25, 1e-6)
+  && near(v218Span.endBeat, 9.25, 1e-6),
+  v218Score.octaveSpans);
+
+// Le même beat déjà couvert n'étire plus le SOE jusqu'à la fin du système.
+const v218Again = ensureOctaveSpan(v218Score, 6.5, 'down');
+ok('v218 : SOE existant non étiré jusqu’à la fin du système',
+  v218Again === v218Span
+  && near(v218Span.startBeat, 6.25, 1e-6)
+  && near(v218Span.endBeat, 9.25, 1e-6),
+  v218Score.octaveSpans);
+
+// Un SOE auto multi-notes reçoit les mêmes marges.
+const v218Auto = createScore(69);
+v218Auto.tracks[0].sound = 'violin';
+v218Auto.tracks[0].octaves = 3;
+for (const [beat, midi] of [[0,52],[0.5,55],[1,57],[1.5,86],[2,87],
+  [2.5,90],[3,89],[3.5,88]]) {
+  const n = addNote(v218Auto, 69, beat); n.midi = midi;
+}
+reflowTrackRegister(v218Auto, 1);
+ok('v218 : SOE auto multi-notes cadré avec marges uniformes',
+  v218Auto.octaveSpans.length === 1
+  && near(v218Auto.octaveSpans[0].startBeat, 2.25, 1e-6)
+  && near(v218Auto.octaveSpans[0].endBeat, 3.75, 1e-6),
+  v218Auto.octaveSpans);
+
+// Les SOE déjà enregistrés dans un JSON ne sont pas migrés.
+const v218Legacy = parse(JSON.stringify({
+  version:10, flow:32, layout:'landscape', laMidi:69,
+  measures:[{beat:0,beats:4,subdivision:2}], tempos:[{beat:0,bpm:120}],
+  tracks:[{id:1,name:'Guitare',sound:'guitar',color:'#000000',muted:false,solo:false,autoName:false,octaves:3,volume:1,laMidi:69}],
+  notes:[{id:1,trackId:1,midi:90,beat:6.5},{id:2,trackId:1,midi:92,beat:9}],
+  arcs:[],
+  octaveSpans:[{id:2,direction:'down',startBeat:6.5,endBeat:31.999999}]
+}));
+ok('v218 : SOE legacy conservé au chargement (pas de migration forcée)',
+  v218Legacy.octaveSpans.length === 1
+  && near(v218Legacy.octaveSpans[0].startBeat, 6.5, 1e-6)
+  && near(v218Legacy.octaveSpans[0].endBeat, 31.999999, 1e-6),
+  v218Legacy.octaveSpans);
+
+// Une note isolée reçoit la marge, bornée si une attaque non concernée est
+// tout près : le SOE ne doit jamais l'absorber.
+const v218Neighbors = createScore(69);
+setMeasure(v218Neighbors, 0, 4, 8);
+for (const [beat, midi] of [[1.875, 86], [2, 90], [2.125, 87]]) {
+  const n = addNote(v218Neighbors, 69, beat); n.midi = midi;
+}
+const v218NeighborSpan = ensureOctaveSpan(v218Neighbors, 2, 'down');
+ok('v218 : marge réduite devant une attaque voisine non concernée',
+  !!v218NeighborSpan
+  && near(v218NeighborSpan.startBeat, 1.875002, 1e-6)
+  && near(v218NeighborSpan.endBeat, 2.124998, 1e-6),
+  v218NeighborSpan);
+
+// En accord, une seule note qui franchit la rouge suffit à cadrer tout l'accord.
+const v218Chord = createScore(69);
+for (const [beat, midi] of [[3, 60], [3, 90], [3.5, 87], [4, 88]]) {
+  const n = addNote(v218Chord, 69, beat); n.midi = midi;
+}
+const v218ChordSpan = ensureOctaveSpan(v218Chord, 3, 'down');
+ok('v218 : accord cadré en bloc sans absorber la note suivante sur la rouge',
+  !!v218ChordSpan
+  && near(v218ChordSpan.startBeat, 2.75, 1e-6)
+  && near(v218ChordSpan.endBeat, 3.25, 1e-6),
+  v218ChordSpan);
+
+// Symétrie pour un SOE grave (`up`, rouge basse à 51 pour guitare La 69).
+const v218Low = createScore(69);
+for (const [beat, midi] of [[1, 52], [1.5, 50], [2, 49], [2.5, 51]]) {
+  const n = addNote(v218Low, 69, beat); n.midi = midi;
+}
+const v218LowSpan = ensureOctaveSpan(v218Low, 1.5, 'up');
+ok('v218 : SOE grave cadré avec les mêmes marges',
+  !!v218LowSpan && v218LowSpan.direction === 'up'
+  && near(v218LowSpan.startBeat, 1.25, 1e-6)
+  && near(v218LowSpan.endBeat, 2.25, 1e-6),
+  v218LowSpan);
+
+// Les poignées restent libres : on peut toujours étirer un SOE au-delà du cadre.
+const v218Stretch = createScore(69);
+for (const [beat, midi] of [[6.5, 90], [7.5, 92], [9, 92]]) {
+  const n = addNote(v218Stretch, 69, beat); n.midi = midi;
+}
+const v218Init = ensureOctaveSpan(v218Stretch, 6.5, 'down');
+const v218Free = resizeOctaveSpan(v218Stretch, v218Init.id, 5, 12);
+ok('v218 : poignées libres après création cadrée',
+  !!v218Free
+  && near(v218Free.startBeat, 5, 1e-6)
+  && near(v218Free.endBeat, 12, 1e-6),
+  v218Stretch.octaveSpans);
+
+// Les bornes sont stockées en beats : aller-retour JSON stable, schéma v10.
+const v218RoundTrip = parse(serialize(v218Score));
+ok('v218 : aller-retour JSON conserve les marges (schéma v10)',
+  v218RoundTrip.version === 10
+  && v218RoundTrip.octaveSpans.length === v218Score.octaveSpans.length
+  && v218RoundTrip.octaveSpans.every((sp, i) =>
+    near(sp.startBeat, v218Score.octaveSpans[i].startBeat, 1e-6)
+    && near(sp.endBeat, v218Score.octaveSpans[i].endBeat, 1e-6)),
+  v218RoundTrip.octaveSpans);
+
+// Le deuxième SOE du cas rapporté correspond au cadrage de référence (~±0,25).
+const v218CaseB = createScore(69);
+for (const [beat, midi] of [[35.5,89],[36.5,92],[37,88],[37.5,90]]) {
+  const n = addNote(v218CaseB, 69, beat); n.midi = midi;
+}
+const v218CaseBSpan = ensureOctaveSpan(v218CaseB, 35.5, 'down');
+ok('v218 : deuxième suite du cas rapporté cadrée comme la référence',
+  !!v218CaseBSpan
+  && near(v218CaseBSpan.startBeat, 35.25, 1e-6)
+  && near(v218CaseBSpan.endBeat, 37.75, 1e-6),
+  v218CaseBSpan);
+
+// Le déplacement groupé au clavier passe bien par le même cadrage.
+const v218EditorSource = await (await fetch('./src/interaction/editor.js?v=218')).text();
+ok('v218 : déplacement groupé au clavier utilise ensureOctaveSpan',
+  v218EditorSource.includes("if (moved.octaveShift > 0) ensureOctaveSpan(score, beat, 'down');")
+  && v218EditorSource.includes("else ensureOctaveSpan(score, beat, 'up');")
+  && !v218EditorSource.includes('clampManualSpan'));
 
 if (FAST) _log(`Mode rapide : ${fastSkipped} bloc(s) lourd(s) ignoré(s)\n`);
 const _summary = `\n${fails ? 'ÉCHEC : ' + fails + ' test(s)' : 'TOUS LES TESTS PASSENT'}\n`;

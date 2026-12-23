@@ -16,7 +16,7 @@ import {
   systemBounds, noteY, clampFlowBeat, splitFlow, splitCoupled,
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec,
   scoreFlowSpec
-} from './geometry.js?v=217';
+} from './geometry.js?v=218';
 
 // Un score porte son layout et ses pistes ; les fonctions d'arc acceptent aussi
 // une spec explicite. Un objet score utilise TOUJOURS la spec de flux du score
