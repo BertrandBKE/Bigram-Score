@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY
-} from '../core/geometry.js?v=218';
+} from '../core/geometry.js?v=219';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,15 +15,16 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=218';
+} from '../core/score.js?v=219';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
+  endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
-} from '../core/arcs.js?v=218';
+} from '../core/arcs.js?v=219';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=218';
+} from '../render/arcglyphs.js?v=219';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -598,6 +599,59 @@ export function createEditor({
   function arcNumberOptions(seg, arc) {
     const g = geometry();
     return { spec: g.spec, geom: g, systems: g.systems };
+  }
+
+  // V219 : recalcule l'aperçu d'un arc pendant le glisser. Pour les quatre
+  // modèles inclinés, l'ordonnée de l'appui fixe le côté gauche et celle du
+  // pointeur le côté droit, afin que la pente suive le contour des notes.
+  function updateArcDraft(p, render = true) {
+    if (!arcDraft) return;
+    const page = arcDraft.page ?? flowPageOfY(p.y);
+    const g = geometry();
+    const storage = arcSpec();
+    const shown = Number.isFinite(arcDraft.shownSystem)
+      ? arcDraft.shownSystem
+      : systemAtY(arcDraft.originY ?? flowLocalY(p.y, g), g.systems, g);
+    const row = Number.isFinite(arcDraft.flowSystem)
+      ? arcDraft.flowSystem
+      : (g.layout === 'coupled'
+        ? Math.floor(shown / Math.max(1, g.tracksPerPage ?? 1))
+        : shown);
+    const raw = g.layout === 'coupled'
+      ? coupledBeat(page, shown, timeAt(p.x), g)
+      : flowBeat(page, row, timeAt(p.x), storage);
+    const parent = (score.arcs ?? []).find(a => a.id === arcDraft.parentId);
+    const end = parent ? snapToArc(parent, raw) : snapBeat(localScore(), raw);
+    const endBeat = Math.max(arcDraft.startBeat, end);
+    const slanted = !isCentered(arcDraft.orientation);
+    const leftY = arcDraft.leftY;
+    const rightY = flowLocalY(p.y, g)
+      - systemShiftY(arcDraft.flowSystem ?? row, shown, storage, g.spec, g);
+    const free = slanted && Number.isFinite(leftY)
+      && sameArcSystem(arcDraft.startBeat, endBeat, storage);
+    const originY = free ? (leftY + rightY) / 2
+      : slanted && Number.isFinite(leftY) ? leftY
+        : arcDraft.originY ?? flowLocalY(p.y, g);
+    arcDraft = {
+      ...arcDraft,
+      endBeat,
+      flowSystem: row,
+      shownSystem: shown,
+      ...(free
+        ? endpointArcGeometry(arcDraft.startBeat, endBeat, arcDraft.orientation,
+          arcDraft.parentId, leftY, rightY, storage)
+        : defaultArcGeometry(arcDraft.startBeat, endBeat, arcDraft.orientation,
+          arcDraft.parentId, originY, storage)),
+      leftY: slanted ? leftY : null,
+      rightY: free ? rightY : null,
+      segments: []
+    };
+    syncArcSegments(arcDraft, storage, free ? { yLeft: leftY, yRight: rightY } : null);
+    applyDefaultNumberOffset(arcDraft);
+    if (render) {
+      renderer.setArcDraft(arcDraft, trackColor(activeTrack()), project);
+      renderer.setCursor(null);
+    }
   }
 
   function arcHitsBox(arc, x1, y1, x2, y2) {
@@ -1555,13 +1609,21 @@ export function createEditor({
       const shownSystem = at.system;
       const originY = flowLocalY(p.y)
         - systemShiftY(flowSystem, shownSystem, storage, g.spec, g);
+      const slanted = !isCentered(arcSettings.orientation);
       arcDraft = {
         id: -1, page: flowPageOfY(p.y), startBeat, endBeat: startBeat,
         division: arcSettings.division, orientation: arcSettings.orientation,
         flowSystem,
         shownSystem,
-        ...defaultArcGeometry(startBeat, startBeat, arcSettings.orientation,
-          parent?.id ?? null, originY, storage)
+        ...(slanted
+          ? endpointArcGeometry(startBeat, startBeat, arcSettings.orientation,
+            parent?.id ?? null, originY, originY, storage)
+          : defaultArcGeometry(startBeat, startBeat, arcSettings.orientation,
+            parent?.id ?? null, originY, storage)),
+        // V219 : l'appui fixe l'extrémité gauche d'un arc incliné.
+        leftY: slanted ? originY : null,
+        rightY: slanted ? originY : null,
+        segments: []
       };
       renderer.setArcDraft(arcDraft, trackColor(activeTrack()), project);
       try { svg.setPointerCapture(event.pointerId); } catch (_) {}
@@ -1824,37 +1886,7 @@ export function createEditor({
     }
 
     if (arcDraft) {
-      const page = arcDraft.page ?? flowPageOfY(p.y);
-      const g = geometry();
-      const spec = arcSpec();
-      // Le rang temporel de fin doit rester celui du système de l'arc, pas
-      // celui sous le pointeur (sinon l'arc "saute" de rang en vue couplée).
-      const shown = Number.isFinite(arcDraft.shownSystem)
-        ? arcDraft.shownSystem
-        : systemAtY(arcDraft.originY ?? flowLocalY(p.y), g.systems, g);
-      const row = Number.isFinite(arcDraft.flowSystem)
-        ? arcDraft.flowSystem
-        : (g.layout === 'coupled'
-          ? Math.floor(shown / Math.max(1, g.tracksPerPage ?? 1))
-          : shown);
-      const raw = g.layout === 'coupled'
-        ? coupledBeat(page, shown, timeAt(p.x), g)
-        : flowBeat(page, row, timeAt(p.x), spec);
-      const parent = (score.arcs ?? []).find(a => a.id === arcDraft.parentId);
-      const end = parent ? snapToArc(parent, raw) : snapBeat(localScore(), raw);
-      arcDraft.endBeat = Math.max(arcDraft.startBeat, end);
-      // Recalcule la flèche pour la largeur courante : l'arc garde la hauteur
-      // du point de création, mais sa courbure finale est déjà la bonne.
-      arcDraft = {
-        ...arcDraft,
-        flowSystem: row,
-        shownSystem: shown,
-        ...defaultArcGeometry(arcDraft.startBeat, arcDraft.endBeat,
-          arcDraft.orientation, arcDraft.parentId,
-          arcDraft.originY ?? flowLocalY(p.y), spec)
-      };
-      renderer.setArcDraft(arcDraft, trackColor(activeTrack()), project);
-      renderer.setCursor(null);
+      updateArcDraft(p);
       return;
     }
 
@@ -2204,6 +2236,8 @@ export function createEditor({
     }
     if (secondOfDouble) secondOfDouble = false;
     if (arcDraft) {
+      // V219 : l'ordonnée au relâchement fixe l'extrémité droite de l'arc incliné.
+      updateArcDraft(p, false);
       const draft = arcDraft;
       arcDraft = null;
       renderer.setArcDraft(null);

@@ -16,7 +16,7 @@ import {
   systemBounds, noteY, clampFlowBeat, splitFlow, splitCoupled,
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec,
   scoreFlowSpec
-} from './geometry.js?v=218';
+} from './geometry.js?v=219';
 
 // Un score porte son layout et ses pistes ; les fonctions d'arc acceptent aussi
 // une spec explicite. Un objet score utilise TOUJOURS la spec de flux du score
@@ -41,6 +41,8 @@ export const ARC = Object.freeze({
   thinStroke: 0.5,        // épaisseur du trait des arcs e/f
   handleSize: 7,          // poignées carrées, visibles seulement à la sélection
   numberGap: 11,          // distance par défaut du chiffre à l'arc
+  numberOffsetX: 5,       // décalage horizontal par défaut du chiffre des nouveaux arcs
+  numberOffsetY: 7,       // décalage vers l'extérieur par défaut du chiffre
   slope: 3,               // inclinaison initiale des arcs a–d
   bulgeRatio: 0.146,      // flèche / largeur du gabarit de la palette
   bulgeMin: 4,            // flèche minimale, même pour un arc court
@@ -74,6 +76,32 @@ export function bulgeFor(orientation, widthBeats) {
   const magnitude = Math.max(ARC.bulgeMin,
     Math.min(ARC.bulgeMax, ARC.bulgeRatio * Math.max(0, widthBeats) * GRID.beat));
   return (isAbove(orientation) ? -1 : 1) * magnitude;
+}
+
+// V219 : position du chiffre des nouveaux arcs, ~5 unités à droite et ~7 vers
+// l'extérieur du système (vers le haut au-dessus, vers le bas en dessous).
+// Stockée dans numberOffset du premier segment : les arcs déjà sauvegardés sans
+// offset gardent exactement leur placement d'origine.
+export function defaultNumberOffset(orientation) {
+  return {
+    x: ARC.numberOffsetX,
+    y: (isAbove(orientation) ? -1 : 1) * ARC.numberOffsetY
+  };
+}
+
+function isDefaultNumberOffset(offset, orientation) {
+  if (!offset) return false;
+  const d = defaultNumberOffset(orientation);
+  return Math.abs(Number(offset.x) - d.x) < EPS
+    && Math.abs(Number(offset.y) - d.y) < EPS;
+}
+
+export function applyDefaultNumberOffset(arc) {
+  const first = arc?.segments?.find(s => s.first) ?? arc?.segments?.[0];
+  if (first && !first.numberOffset) {
+    first.numberOffset = defaultNumberOffset(first.orientation);
+  }
+  return arc;
 }
 
 // Les anciennes valeurs par défaut (0 pour a–d, ±2 pour e/f) sont remplacées
@@ -241,13 +269,41 @@ export function defaultArcGeometry(startBeat, endBeat, orientation,
   };
 }
 
+// V219 : géométrie d'un arc incliné tracé à la main. Les ordonnées des deux
+// extrémités viennent du geste (clic à gauche, curseur à droite) au lieu de la
+// pente fixe ±ARC.slope : un glisser horizontal donne yLeft === yRight.
+export function endpointArcGeometry(startBeat, endBeat, orientation,
+                                    parentId = null, yLeft, yRight, spec = null) {
+  return {
+    yLeft,
+    yRight,
+    bulge: bulgeFor(orientation, endBeat - startBeat),
+    originY: (Number(yLeft) + Number(yRight)) / 2,
+    parentId
+  };
+}
+
+// Un arc ne reste dans un seul système que si sa fin tombe avant la frontière
+// (une fin exactement sur la frontière appartient encore au système courant).
+export function sameArcSystem(startBeat, endBeat, spec = null) {
+  const chosen = specFor(spec);
+  const a = splitFlow(startBeat, chosen);
+  const b = splitFlow(endBeat, chosen);
+  if (a.page === b.page && a.system === b.system) return true;
+  return Math.abs(endBeat - systemBoundaryBeat(a.page, a.system, chosen)) < EPS;
+}
+
 // Recalcule les segments d'un arc. Les géométries déjà stockées sont
 // conservées (édition après coup) ; seules les coupures et les étiquettes sont
 // reconstruites. `localStart/localEnd` sont les colonnes 0…32 à utiliser pour
 // le dessin : le passage d'un système se fait de la colonne 32 à la colonne 0.
-function buildSegments(arc, spec = null) {
+function buildSegments(arc, spec = null, endpoints = null) {
   if (!(arc.endBeat > arc.startBeat)) return [];
   const chosen = specFor(spec);
+  const freeEnds = endpoints
+    && Number.isFinite(endpoints.yLeft) && Number.isFinite(endpoints.yRight)
+    && sameArcSystem(arc.startBeat, arc.endBeat, chosen)
+    ? endpoints : null;
   const out = [];
   let start = arc.startBeat;
   while (start < arc.endBeat - EPS && out.length <= MAX_FLOW_PAGES * chosen.systems) {
@@ -280,7 +336,9 @@ function buildSegments(arc, spec = null) {
         originY = refOriginY - refDefault + curDefault;
       }
     }
-    const geometry = geometryFor(orientation, system, end - start, originY, chosen);
+    const free = first && freeEnds;
+    const segOriginY = free ? (freeEnds.yLeft + freeEnds.yRight) / 2 : originY;
+    const geometry = geometryFor(orientation, system, end - start, segOriginY, chosen);
     out.push({
       page,
       system,
@@ -293,11 +351,13 @@ function buildSegments(arc, spec = null) {
       first,
       last: arc.endBeat - end < EPS,
       orientation,
-      yLeft: Number.isFinite(prior?.yLeft) ? prior.yLeft : geometry.yLeft,
-      yRight: Number.isFinite(prior?.yRight) ? prior.yRight : geometry.yRight,
-      bulge: Number.isFinite(prior?.bulge) && !isLegacyBulge(orientation, prior.bulge)
+      yLeft: free ? freeEnds.yLeft
+        : Number.isFinite(prior?.yLeft) ? prior.yLeft : geometry.yLeft,
+      yRight: free ? freeEnds.yRight
+        : Number.isFinite(prior?.yRight) ? prior.yRight : geometry.yRight,
+      bulge: !free && Number.isFinite(prior?.bulge) && !isLegacyBulge(orientation, prior.bulge)
         ? prior.bulge : geometry.bulge,
-      originY: Number.isFinite(originY) ? originY : null,
+      originY: Number.isFinite(segOriginY) ? segOriginY : null,
       number: first ? arc.division : null,
       // Le passage à un autre système n'ajoute aucun symbole au tracé.
       continuation: null,
@@ -308,8 +368,8 @@ function buildSegments(arc, spec = null) {
   return out;
 }
 
-export function syncArcSegments(arc, spec = null) {
-  arc.segments = buildSegments(arc, spec);
+export function syncArcSegments(arc, spec = null, endpoints = null) {
+  arc.segments = buildSegments(arc, spec, endpoints);
   const first = arc.segments[0];
   if (first) {
     arc.yLeft = first.yLeft;
@@ -365,9 +425,13 @@ export function placeArcsNearNotes(notes, arcs, geom,
         ? Math.max(bounds.top + gap, lo - gap)
         : Math.min(bounds.bottom - gap, hi + gap);
       const orientation = above ? 'e' : 'f';
+      const numberOffset = isDefaultNumberOffset(seg.numberOffset, seg.orientation)
+        ? defaultNumberOffset(orientation)
+        : seg.numberOffset ? { ...seg.numberOffset } : null;
       placed.push({
         ...seg, orientation, yLeft: y, yRight: y, originY: y,
-        bulge: bulgeFor(orientation, seg.endBeat - seg.startBeat)
+        bulge: bulgeFor(orientation, seg.endBeat - seg.startBeat),
+        numberOffset
       });
     }
     arc.segments = placed;
@@ -401,13 +465,18 @@ export function setArcOrientation(arc, orientation, spec = null) {
   const chosen = specFor(spec);
   arc.orientation = o;
   const prior = arcSegments(arc);
-  arc.segments = prior.map(seg => ({
-    ...seg,
-    orientation: o,
-    ...geometryFor(o, seg.system, seg.endBeat - seg.startBeat, seg.originY, chosen),
-    number: seg.first ? arc.division : null,
-    continuation: null
-  }));
+  arc.segments = prior.map(seg => {
+    const keepDefault = isDefaultNumberOffset(seg.numberOffset, seg.orientation);
+    return {
+      ...seg,
+      orientation: o,
+      ...geometryFor(o, seg.system, seg.endBeat - seg.startBeat, seg.originY, chosen),
+      number: seg.first ? arc.division : null,
+      continuation: null,
+      numberOffset: keepDefault ? defaultNumberOffset(o)
+        : seg.numberOffset ? { ...seg.numberOffset } : null
+    };
+  });
   syncArcSegments(arc, chosen);
   return true;
 }
@@ -423,6 +492,14 @@ export function createArc(score, spec) {
     ? Number(spec.trackId)
     : ((score.tracks ?? []).some(t => t.id === score.activeTrackId)
       ? score.activeTrackId : (score.tracks?.[0]?.id ?? 1));
+  const storage = specFor(score);
+  const freeEnds = Number.isFinite(spec.leftY) && Number.isFinite(spec.rightY)
+    ? { yLeft: spec.leftY, yRight: spec.rightY } : null;
+  const geometry = freeEnds
+    ? endpointArcGeometry(arcStart, arcEnd, orientation,
+      spec.parentId ?? null, freeEnds.yLeft, freeEnds.yRight, storage)
+    : defaultArcGeometry(arcStart, arcEnd, orientation,
+      spec.parentId ?? null, spec.originY, storage);
   const arc = {
     id: nextArcId++,
     trackId,
@@ -430,14 +507,14 @@ export function createArc(score, spec) {
     endBeat: arcEnd,
     division,
     orientation,
-    ...defaultArcGeometry(arcStart, arcEnd, orientation,
-      spec.parentId ?? null, spec.originY, specFor(score)),
+    ...geometry,
     segments: []
   };
   if (!(arc.endBeat > arc.startBeat)) {
     arc.endBeat = Math.min(limit, arc.startBeat + 1 / division);
   }
-  syncArcSegments(arc, score);
+  syncArcSegments(arc, score, freeEnds);
+  applyDefaultNumberOffset(arc);
   (score.arcs ??= []).push(arc);
   return arc;
 }

@@ -4,14 +4,14 @@
 // la quarte. Le tempo MIDI (microsecondes par quarte) est converti dans cette
 // même unité, de sorte que la durée absolue soit exactement conservée.
 
-import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=218';
+import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=219';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark, clampVelocity,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=218';
-import { placeArcsNearNotes, syncArcSegments } from '../core/arcs.js?v=218';
-import { detectArcs, applyArcs } from './arcDetection.js?v=218';
+} from '../core/score.js?v=219';
+import { placeArcsNearNotes, syncArcSegments, applyDefaultNumberOffset } from '../core/arcs.js?v=219';
+import { detectArcs, applyArcs } from './arcDetection.js?v=219';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4
@@ -592,6 +592,9 @@ function prepareImport(score, input, options = {}) {
   for (const arc of arcs) {
     placeArcsNearNotes(shownNotes, [arc], geom,
       beat => projectWith(playable, beat), score.laMidi);
+    // V219 : les arcs détectés reçoivent le même décalage de chiffre que les
+    // arcs tracés à la souris, avec le signe du côté finalement choisi.
+    applyDefaultNumberOffset(arc);
   }
 
   const notes = [];
