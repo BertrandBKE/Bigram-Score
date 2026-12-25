@@ -246,18 +246,51 @@ export function layoutSpec(id = 'landscape') {
   return LAYOUTS[id] ?? LAYOUTS.landscape;
 }
 
-// Spécification de flux d'un score, indépendante de la vue (pistes visibles ou
-// mode couplé). Une piste seule à 4 octaves change le nombre de systèmes et
-// donc la page d'un beat : c'est la seule référence pour découper les beats en
-// pages et en systèmes, notes comme arcs.
-export function scoreFlowSpec(score) {
-  const base = layoutSpec(score?.layout ?? 'landscape');
-  const tracks = Array.isArray(score?.tracks) ? score.tracks : [];
-  if (tracks.length === 1 && octavesForTrack(tracks[0]) === PIANO_OCTAVES) {
+// Spécification de flux d'UNE piste, indépendante du nombre de pistes, de leur
+// visibilité et du mode de vue. C'est la référence native où sont stockés les
+// segments d'arc et où s'ancrent les SOE : ajouter ou masquer une autre piste
+// ne peut plus changer la géométrie de cette piste.
+export function trackFlowSpec(track, layoutId = 'landscape') {
+  const base = layoutSpec(layoutId);
+  if (octavesForTrack(track) === PIANO_OCTAVES) {
     if (base.id === 'portrait') return PIANO_PORTRAIT_SPEC;
     if (base.id === 'landscape') return PIANO_SPEC;
   }
   return base;
+}
+
+// Géométrie de flux d'une piste seule (utile pour recalculer ou poser ses arcs
+// sans jamais dépendre des autres pistes ni de la vue couplée).
+export function trackFlowGeometry(track, layoutId = 'landscape', fallbackLa = 69) {
+  const spec = trackFlowSpec(track, layoutId);
+  const octaves = octavesForTrack(track);
+  const la = laForTrack(track, fallbackLa);
+  const register = octaves === PIANO_OCTAVES ? REGISTER_PIANO : REGISTER;
+  return {
+    layoutId: spec.id, spec, view: spec.view, pageHeight: spec.pageHeight,
+    beatsPerLine: spec.beatsPerLine, playablePerLine: spec.playablePerLine,
+    redYs: spec.redYs, octaves: Array(spec.systems).fill(octaves),
+    laMidis: Array(spec.systems).fill(la),
+    registers: Array(spec.systems).fill(register),
+    transform: spec.transform, layout: 'flow', systems: spec.systems,
+    tracksPerPage: 1, rowsPerPage: spec.systems, beatsPerPage: spec.pageBeats
+  };
+}
+
+// Propriétaire d'une portée d'octave (SOE). Les scores antérieurs à l'ancrage
+// par piste n'ont pas toujours de trackId : ils appartiennent à la piste 1.
+export function spanOwner(span, fallback = 1) {
+  const id = Number(span?.trackId);
+  return Number.isFinite(id) && id >= 1 ? Math.round(id) : Number(fallback) || 1;
+}
+
+// Spécification de flux d'un score, indépendante de la vue (pistes visibles ou
+// mode couplé). Conservée pour les scores et appels historiques : une piste
+// seule à 4 octaves change le nombre de systèmes et donc la page d'un beat.
+export function scoreFlowSpec(score) {
+  const tracks = Array.isArray(score?.tracks) ? score.tracks : [];
+  if (tracks.length === 1) return trackFlowSpec(tracks[0], score?.layout ?? 'landscape');
+  return layoutSpec(score?.layout ?? 'landscape');
 }
 
 // Un piano seul garde 33 colonnes mais empile 4 systèmes de 4 octaves au lieu
@@ -315,9 +348,12 @@ export function octaveShiftOf(direction) {
   return OCTAVE_SHIFTS[direction] ?? 0;
 }
 
-// Décalage actif à un beat absolu. Les portées sont des intervalles fermés.
-export function octaveShiftAt(spans, beat) {
+// Décalage actif à un beat absolu, sur la piste concernée. Les portées sont des
+// intervalles fermés et n'agissent jamais sur une autre piste que la leur.
+export function octaveShiftAt(spans, beat, trackId = null) {
+  const owner = trackId == null ? null : Number(trackId);
   for (const span of spans ?? []) {
+    if (owner != null && spanOwner(span) !== owner) continue;
     if (beat >= span.startBeat - POSITION_EPS
         && beat <= span.endBeat + POSITION_EPS) {
       return octaveShiftOf(span.direction);

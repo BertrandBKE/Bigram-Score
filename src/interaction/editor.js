@@ -2,10 +2,10 @@ import {
   GRID, VIEW, MEASURE, OCTAVE, STEP, MAX_FLOW_PAGES, COUPLED_VIEW, systemRedYs,
   PAGE_STEP, clampMidi, clampFlowBeat, nearestMidi, nearestNote, NOTE_NAMES,
   noteX, noteY, splitFlow, splitCoupled, coupledBeat, coupledPageOfBeat,
-  coupledWriteLimit, coupledResolveBeat, layoutInfo, scoreFlowSpec,
+  coupledWriteLimit, coupledResolveBeat, layoutInfo,
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
-  systemShiftY
+  systemShiftY, systemTopY, spanOwner
 } from '../core/geometry.js?v=219';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
@@ -20,7 +20,8 @@ import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
-  arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation
+  arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
+  arcStorageSpec, trackArcSpec
 } from '../core/arcs.js?v=219';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
@@ -152,7 +153,11 @@ export function createEditor({
   const specOf = g => g?.spec ?? layoutInfo({ layoutId: score.layout ?? 'landscape' }).spec;
   // Spec de flux où les arcs sont stockés : indépendante de la vue affichée,
   // pour qu'un arc créé, édité ou relu garde toujours sa page et son système.
-  const arcSpec = () => scoreFlowSpec(score);
+  // Chaque arc est stocké dans la référence native de SA piste : la lecture,
+  // le dessin et les gestes utilisent toujours cette référence-là, jamais la
+  // géométrie couplée affichée ni celle d'une autre piste.
+  const arcFrame = arc => arcStorageSpec(score, arc);
+  const trackFrame = trackId => trackArcSpec(score, trackId ?? activeTrack());
   const project = (beat, trackId) => geometry().layout === 'coupled'
     ? splitCoupled(beat, trackId, geometry()) : splitFlow(beat, specOf(geometry()));
   // Le pas de flux est la hauteur d'une page divisée par le scale : c'est le
@@ -359,7 +364,8 @@ export function createEditor({
     const y = flowLocalY(p.y, g);
     const system = systemAtY(y, g.systems, g);
     const beat = localBeat(p, system);
-    const shift = octaveShiftAtBeat(score, beat);
+    const owner = g.layout === 'coupled' ? trackIdAtSystem(g, system) : activeTrack();
+    const shift = octaveShiftAtBeat(score, beat, owner);
     const la = g.laMidis?.[system] ?? score.laMidi;
     const midi = nearestMidi(y, la, system, g.systems, shift, g);
     if (midi == null) return null;
@@ -579,7 +585,7 @@ export function createEditor({
     const g = geometry();
     const step = flowPageStep(g);
     const baseY = (seg.page ?? 0) * step;
-    const storage = arcSpec();
+    const storage = arcFrame(arc);
     const from = splitFlow(seg.startBeat, storage);
     const to = project(seg.startBeat, arc.trackId ?? activeTrack());
     if (g.layout !== 'coupled' && from.page === to.page
@@ -608,7 +614,7 @@ export function createEditor({
     if (!arcDraft) return;
     const page = arcDraft.page ?? flowPageOfY(p.y);
     const g = geometry();
-    const storage = arcSpec();
+    const storage = trackFrame(activeTrack());
     const shown = Number.isFinite(arcDraft.shownSystem)
       ? arcDraft.shownSystem
       : systemAtY(arcDraft.originY ?? flowLocalY(p.y, g), g.systems, g);
@@ -655,7 +661,7 @@ export function createEditor({
   }
 
   function arcHitsBox(arc, x1, y1, x2, y2) {
-    for (const seg of arcSegments(arc, arcSpec())) {
+    for (const seg of arcSegments(arc, arcFrame(arc))) {
       // La géométrie d'un segment reste locale à sa page ; le cadre, lui, est
       // en coordonnées absolues dans le SVG empilé.
       const shift = arcShift(seg, arc);
@@ -725,7 +731,8 @@ export function createEditor({
         geometry()) + page * flowPageStep(),
       midi: note.midi,
       beat: note.beat,
-      system
+      system,
+      trackId: note.trackId ?? activeTrack()
     };
   }
 
@@ -754,11 +761,10 @@ export function createEditor({
   // appliqué à toutes les notes et à tous les arcs. Leur géométrie relative
   // (écarts de beats, hauteurs, largeurs) reste donc intacte.
   function translateArcOrigins(origins, deltaBeat, dy, step = null) {
-    const g = geometry();
-    const spec = specOf(g);
     for (const [id, orig] of origins) {
       const arc = (score.arcs ?? []).find(a => a.id === id);
       if (!arc) continue;
+      const spec = arcFrame(orig);
       const grid = step ?? ((orig.endBeat - orig.startBeat) / orig.division || 1);
       const snapped = Math.round(deltaBeat / grid) * grid;
       const next = cloneArcs([orig])[0];
@@ -795,7 +801,7 @@ export function createEditor({
       }
       next.segments = segs;
       Object.assign(arc, next);
-      syncArcSegments(arc, arcSpec());
+      syncArcSegments(arc, spec);
     }
   }
 
@@ -841,9 +847,9 @@ export function createEditor({
       const la = trackLaMidi(score, track);
       const register = trackRegister(score, track);
       const target = Math.round(note.midi) + deltaMidi;
-      const shift = octaveShiftAtBeat(score, note.beat);
+      const shift = octaveShiftAtBeat(score, note.beat, track);
       infos.push({
-        id, note, la, register, target,
+        id, note, trackId: track, la, register, target,
         // Le franchissement se juge sur le registre NORMAL : la rouge d'un
         // SOE garde la même fréquence que celle du système.
         high: target > la + register.maxOffset,
@@ -879,6 +885,7 @@ export function createEditor({
       if (midi !== info.note.midi) changed = true;
       return {
         id: info.id, midi, beat: info.note.beat, direction,
+        trackId: info.trackId,
         crosses: state?.crosses ?? false
       };
     });
@@ -898,7 +905,7 @@ export function createEditor({
     for (const item of changes) {
       if (!item.crosses || !item.direction || seen.has(item.beat)) continue;
       seen.add(item.beat);
-      ensureOctaveSpan(score, item.beat, item.direction);
+      ensureOctaveSpan(score, item.beat, item.direction, item.trackId);
     }
     for (const item of changes) {
       const note = score.notes.find(n => n.id === item.id);
@@ -976,7 +983,7 @@ export function createEditor({
   }
 
   function pasteData(data, targetBeat, doCheckpoint = true, skipConflicts = false) {
-    const spec = arcSpec();
+    const spec = specOf(geometry());
     if (!data) return null;
     if (doCheckpoint) checkpoint();
     const delta = (Number(targetBeat) || 0) - data.anchor;
@@ -1016,42 +1023,60 @@ export function createEditor({
       if (!(endBeat > startBeat)) {
         endBeat = Math.min(editWriteLimit(startBeat), startBeat + 1 / (item.division || 3));
       }
+      const sourceSpec = arcFrame(item);
+      const destSpec = trackFrame(activeTrack());
+      const step = flowPageStep();
+      // Conversion de la référence source vers la référence native de la piste
+      // cible : la projection à l'écran reste celle de l'original.
+      const convertY = (beat, y) => {
+        const from = splitFlow(beat, sourceSpec);
+        const to = splitFlow(beat, destSpec);
+        const dy = (to.page - from.page) * step
+          + systemTopY(to.system, destSpec, null)
+          - systemTopY(from.system, sourceSpec, null);
+        return (Number.isFinite(y) ? y : 0) + dy;
+      };
       const oldSegs = item.segments ?? [];
-      const sourceAt = project(oldSegs[0]?.startBeat ?? item.startBeat, item.trackId ?? activeTrack());
-      const destAt = project(startBeat, activeTrack());
-      // L'arc garde sa place RELATIVE dans son système : on décale toute sa
-      // hauteur quand il est collé dans un autre système ou une autre page.
-      const systemShift = (destAt.page - sourceAt.page) * flowPageStep()
-        + systemShiftY(sourceAt.system, destAt.system, spec, spec, geometry());
       const arc = createArc(score, {
         startBeat, endBeat,
+        trackId: activeTrack(),
         division: item.division,
         orientation: item.orientation,
-        originY: (oldSegs[0]?.originY ?? item.originY ?? 0) + systemShift
+        originY: convertY(oldSegs[0]?.startBeat ?? item.startBeat,
+          oldSegs[0]?.originY ?? item.originY ?? 0)
       });
       // Reprendre la géométrie de l'original (hauteur, courbure, chiffre
-      // déplacé) en la recentrant sur les bornes et le système collés.
+      // déplacé) dans le repère de la piste collée.
       if (oldSegs.length) {
         arc.segments = oldSegs.map((seg, i) => {
           const s = wrapBeat(seg.startBeat + delta);
           const e = i === oldSegs.length - 1 ? arc.endBeat : wrapBeat(seg.endBeat + delta);
-          const at = splitFlow(s, spec);
-          const boundary = systemBoundaryBeat(at.page, at.system, spec);
+          const at = splitFlow(s, destSpec);
+          const boundary = systemBoundaryBeat(at.page, at.system, destSpec);
+          const dy = convertY(seg.startBeat, 0);
           return {
             ...seg,
             page: at.page,
             system: at.system,
             startBeat: s,
             endBeat: e,
-            localStart: i === 0 ? splitFlow(s, spec).time : 0,
-            localEnd: boundary - e < 1e-6 ? spec.beatsPerLine - 1 : splitFlow(e, spec).time,
-            yLeft: (Number.isFinite(seg.yLeft) ? seg.yLeft : 0) + systemShift,
-            yRight: (Number.isFinite(seg.yRight) ? seg.yRight : 0) + systemShift,
-            originY: (Number.isFinite(seg.originY) ? seg.originY : 0) + systemShift,
+            localStart: i === 0 ? splitFlow(s, destSpec).time : 0,
+            localEnd: boundary - e < 1e-6
+              ? destSpec.beatsPerLine - 1 : splitFlow(e, destSpec).time,
+            yLeft: (Number.isFinite(seg.yLeft) ? seg.yLeft : 0) + dy,
+            yRight: (Number.isFinite(seg.yRight) ? seg.yRight : 0) + dy,
+            originY: (Number.isFinite(seg.originY) ? seg.originY : 0) + dy,
             first: i === 0,
             last: i === oldSegs.length - 1
           };
         });
+        const first = arc.segments[0];
+        if (first) {
+          arc.yLeft = first.yLeft;
+          arc.yRight = first.yRight;
+          arc.originY = first.originY;
+          arc.bulge = first.bulge;
+        }
       }
       return { item, arc };
     });
@@ -1179,7 +1204,7 @@ export function createEditor({
         }))
       };
     } else {
-      const seg = arcSegments(copyArc, arcSpec())[0];
+      const seg = arcSegments(copyArc, arcFrame(copyArc))[0];
       drag = {
         kind: 'arc', id: targetArcId, segment: 0, mode: 'body',
         checkpointed: true, altCopy: true,
@@ -1250,7 +1275,7 @@ export function createEditor({
       const raw = origin.beat + delta;
       return {
         midi: clampMidi(origin.midi - Math.round(dy / STEP), dragLa,
-          octaveShiftAtBeat(score, origin.beat), dragRegister),
+          octaveShiftAtBeat(score, origin.beat, origin.trackId), dragRegister),
         beat: clampFlowBeat(raw, editWriteLimit(raw))
       };
     }
@@ -1597,7 +1622,7 @@ export function createEditor({
       event.preventDefault();
       const g = geometry();
       const spec = specOf(g);
-      const storage = arcSpec();
+      const storage = trackFrame(activeTrack());
       const raw = localBeat(p, systemAtY(flowLocalY(p.y), g.systems, g));
       const parent = innermostArc(localScore(), raw);
       const startBeat = snapBeat(localScore(), raw);
@@ -1611,7 +1636,8 @@ export function createEditor({
         - systemShiftY(flowSystem, shownSystem, storage, g.spec, g);
       const slanted = !isCentered(arcSettings.orientation);
       arcDraft = {
-        id: -1, page: flowPageOfY(p.y), startBeat, endBeat: startBeat,
+        id: -1, trackId: activeTrack(), flowFrame: 'track',
+        page: flowPageOfY(p.y), startBeat, endBeat: startBeat,
         division: arcSettings.division, orientation: arcSettings.orientation,
         flowSystem,
         shownSystem,
@@ -1720,7 +1746,7 @@ export function createEditor({
       const arc = (score.arcs ?? []).find(a => a.id === arcTarget.id);
       if (!arc) return;
       if (!selected.has(`a:${arcTarget.id}`)) selectOnly(`a:${arcTarget.id}`);
-      const segs = arcSegments(arc, arcSpec());
+      const segs = arcSegments(arc, arcFrame(arc));
       const seg = segs[arcTarget.segment] ?? segs[0];
       drag = {
         kind: 'arc', id: arc.id, segment: segs.indexOf(seg),
@@ -1978,7 +2004,7 @@ export function createEditor({
           && !(handleResize && Math.abs(moveX) >= 0.01)) return;
       if (!drag.altCopy && !altActive(event) && mixed
           && Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
-      const segs = arcSegments(arc, arcSpec());
+      const segs = arcSegments(arc, arcFrame(arc));
       const seg = segs[drag.segment] ?? segs[0];
       if (!seg) return;
       const systems = geometry().systems;
@@ -2066,7 +2092,7 @@ export function createEditor({
           checkpoint(); drag.checkpointed = true;
         }
         if (drag.axisLock !== 'x' && Math.abs(moveY) >= 0.01) {
-          const current = arcSegments(arc, arcSpec());
+          const current = arcSegments(arc, arcFrame(arc));
           const target = current[drag.segment] ?? current[0];
           if (target) {
             if (drag.mode === 'left') {
@@ -2090,7 +2116,7 @@ export function createEditor({
         }
       }
       if (changed) {
-        syncArcSegments(arc, arcSpec());
+        syncArcSegments(arc, arcFrame(arc));
         refresh();
       }
       return;
@@ -2146,7 +2172,8 @@ export function createEditor({
           ? project(orig.beat, note?.trackId ?? activeTrack()).system
           : (drag.groupOrigins.get(itemId)?.system ?? 0);
         const la = g.laMidis?.[system] ?? score.laMidi;
-        const shift = moved.octaveShift ?? octaveShiftAtBeat(score, beat);
+        const owner = note?.trackId ?? activeTrack();
+        const shift = moved.octaveShift ?? octaveShiftAtBeat(score, beat, owner);
         const targetMidi = clampMidi(orig.midi + deltaMidi, la, shift,
           g.registers?.[system]);
         if (note) {
@@ -2156,8 +2183,8 @@ export function createEditor({
             // Le seuil est strict : la note est déjà au-delà de la rouge, le
             // signe qui la couvre peut être créé avant le bornage final.
             // Ko (87) ne crée rien ; Ko+1 (88) crée le SOE et garde sa hauteur.
-            if (moved.octaveShift > 0) ensureOctaveSpan(score, beat, 'down');
-            else ensureOctaveSpan(score, beat, 'up');
+            if (moved.octaveShift > 0) ensureOctaveSpan(score, beat, 'down', owner);
+            else ensureOctaveSpan(score, beat, 'up', owner);
           }
           moveNoteKeepingEnd(itemId, targetMidi, beat);
         }
@@ -2270,7 +2297,7 @@ export function createEditor({
           const shift = page * flowPageStep();
           if (inside(noteX(time), noteY(note.midi, system,
             g.laMidis?.[system] ?? score.laMidi, g.systems,
-            octaveShiftAtBeat(score, note.beat), g) + shift)) {
+            octaveShiftAtBeat(score, note.beat, note.trackId ?? 1), g) + shift)) {
             selected.add(noteKey(note.id));
           }
           if (Number.isFinite(note.endBeat)) {
@@ -2278,7 +2305,7 @@ export function createEditor({
             const endShift = end.page * flowPageStep();
             if (inside(noteX(end.time),
               noteY(note.midi, end.system, g.laMidis?.[end.system] ?? score.laMidi,
-                g.systems, octaveShiftAtBeat(score, note.beat), g) + endShift)) {
+                g.systems, octaveShiftAtBeat(score, note.beat, note.trackId ?? 1), g) + endShift)) {
               selected.add(endKey(note.id));
             }
           }
@@ -2713,7 +2740,7 @@ export function createEditor({
       const changed = arcs.some(a => a.orientation !== o);
       if (!changed) return false;
       checkpoint();
-      for (const arc of arcs) setArcOrientation(arc, o, arcSpec());
+      for (const arc of arcs) setArcOrientation(arc, o, arcFrame(arc));
       arcSettings.orientation = o;
       refresh();
       return true;

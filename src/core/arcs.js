@@ -12,25 +12,36 @@
 // le snap des notes.
 
 import {
-  GRID, MAX_FLOW_PAGES, COUPLED_SYSTEMS, systemRedYs,
-  systemBounds, noteY, clampFlowBeat, splitFlow, splitCoupled,
+  GRID, MAX_FLOW_PAGES, COUPLED_SYSTEMS, PIANO_OCTAVES, REGISTER, REGISTER_PIANO,
+  systemRedYs, systemTopY, systemBounds, noteY, clampFlowBeat, splitFlow, splitCoupled,
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec,
-  scoreFlowSpec
+  scoreFlowSpec, trackFlowSpec, trackFlowGeometry, octavesForTrack, laForTrack,
+  octaveShiftAt, PIANO_SPEC, PIANO_PORTRAIT_SPEC
 } from './geometry.js?v=219';
 
 // Un score porte son layout et ses pistes ; les fonctions d'arc acceptent aussi
-// une spec explicite. Un objet score utilise TOUJOURS la spec de flux du score
-// (piano 4 octaves compris), jamais le layout générique : sinon un arc créé
-// puis relu se retrouve découpage sur une page différente.
-function specFor(value) {
+// une spec explicite. Un arc ancré à sa piste (`flowFrame: 'track'`) est toujours
+// découpé dans la spec native de cette piste, indépendamment du nombre de
+// pistes ; un arc ancien sans provenance garde la spec globale du score.
+function specFor(value, arc = null) {
   if (value?.beatsPerLine && value?.systems) return value;
-  if (Array.isArray(value?.tracks)) return scoreFlowSpec(value);
+  if (Array.isArray(value?.tracks)) return arcStorageSpec(value, arc);
   return layoutSpec(value?.layout ?? 'landscape');
 }
 
-// Spécification de flux où sont stockés les segments d'arc d'un score.
-export function arcStorageSpec(score) {
-  return specFor(score);
+// Spécification native d'une piste : piano 4 octaves → PIANO_*, sinon base.
+export function trackArcSpec(score, trackId = score?.activeTrackId) {
+  const tracks = Array.isArray(score?.tracks) ? score.tracks : [];
+  const id = Number(trackId ?? tracks[0]?.id ?? 1);
+  const track = tracks.find(t => t.id === id) ?? null;
+  return trackFlowSpec(track, score?.layout ?? 'landscape');
+}
+
+// Spécification dans laquelle les segments de `arc` sont réellement stockés.
+export function arcStorageSpec(score, arc = null) {
+  if (arc?.flowFrame === 'track') return trackArcSpec(score, arc.trackId);
+  if (arc?.flowSpecId) return layoutSpec(arc.flowSpecId);
+  return scoreFlowSpec(score);
 }
 
 export const ARC = Object.freeze({
@@ -224,11 +235,10 @@ export function snapBeat(score, beat) {
 
 // Glisser / flèches : même règle, en conservant le système d'origine hors arc.
 export function resolveArcBeat(score, beat, origin = beat) {
-  const spec = specFor(score);
   const limit = flowLimitFor(score, Math.max(Number(beat) || 0, Number(origin) || 0));
   const arc = innermostArc(score, origin) ?? innermostArc(score, beat);
   if (arc) {
-    const snapped = snapToArc(arc, beat, limit, spec);
+    const snapped = snapToArc(arc, beat, limit, arcStorageSpec(score, arc));
     return Math.max(arc.startBeat, Math.min(arc.endBeat, snapped));
   }
   const sub = measureFor(score, origin).subdivision;
@@ -299,7 +309,7 @@ export function sameArcSystem(startBeat, endBeat, spec = null) {
 // le dessin : le passage d'un système se fait de la colonne 32 à la colonne 0.
 function buildSegments(arc, spec = null, endpoints = null) {
   if (!(arc.endBeat > arc.startBeat)) return [];
-  const chosen = specFor(spec);
+  const chosen = specFor(spec, arc);
   const freeEnds = endpoints
     && Number.isFinite(endpoints.yLeft) && Number.isFinite(endpoints.yRight)
     && sameArcSystem(arc.startBeat, arc.endBeat, chosen)
@@ -446,6 +456,119 @@ export function placeArcsNearNotes(notes, arcs, geom,
   return arcs;
 }
 
+// Migration des arcs enregistrés avant l'ancrage par piste : les segments
+// portaient les coupures de la géométrie globale du score au moment de leur
+// création (piano seul ou grille commune). On retrouve cette référence en
+// comparant les découpes de beats et l'ajustement vertical aux notes de la
+// piste propriétaire, puis on ramène les ordonnées dans la référence native de
+// cette piste, indépendante du nombre de pistes. Une origine ambiguë est figée
+// par son identifiant de spec plutôt que recalculée.
+export function migrateArcFrames(score) {
+  if (!score || !Array.isArray(score.arcs) || !score.arcs.length) return score;
+  const layoutId = score.layout ?? 'landscape';
+  const tracks = Array.isArray(score.tracks) ? score.tracks : [];
+  const notesByTrack = new Map();
+  const notesFor = trackId => {
+    if (!notesByTrack.has(trackId)) {
+      notesByTrack.set(trackId, (score.notes ?? []).filter(n =>
+        (n.trackId ?? 1) === trackId && n.type !== 'off'
+        && Number.isFinite(Number(n.beat)) && Number.isFinite(Number(n.midi)))
+        .map(n => ({
+          beat: Number(n.beat),
+          midi: Number(n.midi) - octaveShiftAt(score.octaveSpans, Number(n.beat), trackId)
+        })));
+    }
+    return notesByTrack.get(trackId);
+  };
+
+  for (const arc of score.arcs) {
+    if (arc.flowFrame || arc.flowSpecId
+        || !Array.isArray(arc.segments) || !arc.segments.length) continue;
+    const trackId = Number(arc.trackId) || 1;
+    const track = tracks.find(t => t.id === trackId) ?? null;
+    const native = trackArcSpec(score, trackId);
+    const notes = notesFor(trackId);
+    const flow = trackFlowGeometry(track, layoutId, score.laMidi ?? 69);
+    const candidates = [native, PIANO_SPEC, PIANO_PORTRAIT_SPEC,
+      layoutSpec('landscape'), layoutSpec('portrait')]
+      .filter((s, i, list) => list.findIndex(x => x.id === s.id) === i);
+
+    const evaluate = spec => {
+      const geom = {
+        ...flow, spec, redYs: spec.redYs, systems: spec.systems,
+        layoutId: spec.id, beatsPerLine: spec.beatsPerLine,
+        playablePerLine: spec.playablePerLine, pageHeight: spec.pageHeight,
+        beatsPerPage: spec.pageBeats
+      };
+      let cut = 0, vertical = 0, judged = 0;
+      for (const seg of arc.segments) {
+        const at = splitFlow(seg.startBeat, spec);
+        if ((seg.page ?? 0) !== at.page || seg.system !== at.system) cut += 100;
+        if (Number.isFinite(seg.localStart)
+          && Math.abs(seg.localStart - at.time) > 0.01) cut += 10;
+        const boundary = systemBoundaryBeat(at.page, at.system, spec);
+        const expectedEnd = Math.abs(arc.endBeat - boundary) < EPS
+          ? spec.beatsPerLine - 1 : splitFlow(seg.endBeat, spec).time;
+        if (Number.isFinite(seg.localEnd)
+          && Math.abs(seg.localEnd - expectedEnd) > 0.01) cut += 10;
+        const inside = notes.filter(n =>
+          n.beat >= seg.startBeat - EPS && n.beat <= seg.endBeat + EPS);
+        if (inside.length) {
+          const ys = inside.map(n => noteY(n.midi, at.system,
+            geom.laMidis?.[at.system] ?? score.laMidi ?? 69, spec.systems, 0, geom));
+          const lo = Math.min(...ys);
+          const hi = Math.max(...ys);
+          const y = (Number(seg.yLeft) + Number(seg.yRight)) / 2;
+          vertical += y < lo ? lo - y : y > hi ? y - hi : 0;
+          judged++;
+        } else vertical += 60;
+      }
+      const expected = buildSegments({ ...arc, segments: [] }, spec).length;
+      if (expected !== arc.segments.length) cut += 50 * Math.abs(expected - arc.segments.length);
+      return { spec, score: cut * 1000 + (judged ? vertical / judged : vertical / arc.segments.length) };
+    };
+
+    const ranked = candidates.map(evaluate)
+      .sort((a, b) => a.score - b.score);
+    const best = ranked[0];
+    const second = ranked[1];
+    if (!best) continue;
+    if (second && second.spec !== native && best.spec !== native
+        && second.score - best.score < 4) {
+      arc.flowSpecId = best.spec.id;
+      continue;
+    }
+    if (best.spec !== native) {
+      // Conversion des ordonnées de la référence détectée vers la référence
+      // native : seul le décalage de ligne rouge est appliqué, l'écart aux
+      // notes et les pentes sont préservés.
+      for (const seg of arc.segments) {
+        const atOld = splitFlow(seg.startBeat, best.spec);
+        const atNew = splitFlow(seg.startBeat, native);
+        const dy = systemTopY(atNew.system, native, null)
+          - systemTopY(atOld.system, best.spec, null);
+        seg.page = atNew.page;
+        seg.system = atNew.system;
+        if (Number.isFinite(seg.yLeft)) seg.yLeft += dy;
+        if (Number.isFinite(seg.yRight)) seg.yRight += dy;
+        if (Number.isFinite(seg.originY)) seg.originY += dy;
+      }
+      if (Number.isFinite(arc.yLeft)) {
+        const atOld = splitFlow(arc.startBeat, best.spec);
+        const atNew = splitFlow(arc.startBeat, native);
+        const dy = systemTopY(atNew.system, native, null)
+          - systemTopY(atOld.system, best.spec, null);
+        arc.yLeft += dy;
+        arc.yRight += dy;
+        if (Number.isFinite(arc.originY)) arc.originY += dy;
+      }
+    }
+    arc.flowFrame = 'track';
+    syncArcSegments(arc, native);
+  }
+  return score;
+}
+
 export function arcSegments(arc, spec = null) {
   if (!arc || !(arc.endBeat > arc.startBeat)) return [];
   const stored = arc.segments;
@@ -462,9 +585,9 @@ export function arcSegments(arc, spec = null) {
 export function setArcOrientation(arc, orientation, spec = null) {
   const o = validOrientation(orientation);
   if (!arc || !o) return false;
-  const chosen = specFor(spec);
+  const chosen = specFor(spec, arc);
   arc.orientation = o;
-  const prior = arcSegments(arc);
+  const prior = arcSegments(arc, chosen);
   arc.segments = prior.map(seg => {
     const keepDefault = isDefaultNumberOffset(seg.numberOffset, seg.orientation);
     return {
@@ -492,7 +615,7 @@ export function createArc(score, spec) {
     ? Number(spec.trackId)
     : ((score.tracks ?? []).some(t => t.id === score.activeTrackId)
       ? score.activeTrackId : (score.tracks?.[0]?.id ?? 1));
-  const storage = specFor(score);
+  const storage = trackArcSpec(score, trackId);
   const freeEnds = Number.isFinite(spec.leftY) && Number.isFinite(spec.rightY)
     ? { yLeft: spec.leftY, yRight: spec.rightY } : null;
   const geometry = freeEnds
@@ -503,6 +626,7 @@ export function createArc(score, spec) {
   const arc = {
     id: nextArcId++,
     trackId,
+    flowFrame: 'track',
     startBeat: arcStart,
     endBeat: arcEnd,
     division,
@@ -513,7 +637,7 @@ export function createArc(score, spec) {
   if (!(arc.endBeat > arc.startBeat)) {
     arc.endBeat = Math.min(limit, arc.startBeat + 1 / division);
   }
-  syncArcSegments(arc, score, freeEnds);
+  syncArcSegments(arc, storage, freeEnds);
   applyDefaultNumberOffset(arc);
   (score.arcs ??= []).push(arc);
   return arc;
@@ -558,7 +682,7 @@ export function setArcDivision(score, id, division, helpers) {
   // La nouvelle division est active immédiatement : les chevrons décalés sont
   // snapped sur le nouveau pas, pas sur l'ancien.
   arc.division = n;
-  syncArcSegments(arc, score);
+  syncArcSegments(arc, arcStorageSpec(score, arc));
   let moved = 0;
   for (const note of score.notes) {
     if (!arcContains(arc, note.beat)) continue;
@@ -652,7 +776,7 @@ export function resizeArc(score, id, startBeat, endBeat, helpers = {}) {
   arc.endBeat = endBeat;
   arc.parentId = parentId;
   arc.segments = prior;
-  syncArcSegments(arc, score);
+  syncArcSegments(arc, arcStorageSpec(score, arc));
   for (const t of targets) {
     let end = null;
     if (Number.isFinite(t.originalEnd)) {
@@ -674,8 +798,13 @@ export function parseArcs(data, spec = null) {
     .map(a => {
       const division = validDivision(a.division) ?? 3;
       const orientation = validOrientation(a.orientation) ?? 'e';
+      const provenance = {
+        flowFrame: a.flowFrame,
+        flowSpecId: a.flowSpecId
+      };
+      const storage = specFor(spec, provenance);
       const limit = flowLimit(Math.max(Number(a.startBeat) || 0, Number(a.endBeat) || 0),
-        specFor(spec));
+        storage);
       // La piste fait partie de l'arc au même titre que son tempo ou sa
       // division : sans cette recopie, undo/redo et l'import JSON ramenaient
       // tous les arcs sur la piste 1 (le `?? 1` des consommateurs).
@@ -688,8 +817,10 @@ export function parseArcs(data, spec = null) {
         endBeat: clampFlowBeat(a.endBeat, limit),
         division,
         orientation,
+        ...(a.flowFrame ? { flowFrame: a.flowFrame } : {}),
+        ...(a.flowSpecId ? { flowSpecId: a.flowSpecId } : {}),
         ...defaultArcGeometry(a.startBeat, a.endBeat, orientation,
-          a.parentId ?? null, a.originY, spec),
+          a.parentId ?? null, a.originY, storage),
         segments: []
       };
       if (Array.isArray(a.segments)) {
@@ -701,7 +832,7 @@ export function parseArcs(data, spec = null) {
             numberOffset: s.numberOffset ? { ...s.numberOffset } : null
           }));
       }
-      syncArcSegments(arc, spec);
+      syncArcSegments(arc, storage);
       nextArcId = Math.max(nextArcId, arc.id + 1);
       return arc;
     })

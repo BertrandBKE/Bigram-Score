@@ -4,13 +4,15 @@ import {
   coupledFlowLimit, coupledWriteLimit, coupledPageOfBeat,
   LAYOUTS, layoutSpec, layoutInfo, flowCap, REGISTER, REGISTER_PIANO,
   PIANO_OCTAVES, PIANO_SPEC, PIANO_PORTRAIT_SPEC, scoreFlowSpec,
+  trackFlowSpec, trackFlowGeometry, spanOwner, systemTopY,
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
 } from './geometry.js?v=219';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
-  syncArcSegments, placeArcsNearNotes, arcContains
+  syncArcSegments, placeArcsNearNotes, arcContains,
+  arcStorageSpec, trackArcSpec, migrateArcFrames
 } from './arcs.js?v=219';
 
 let nextId = 1;
@@ -156,18 +158,22 @@ export function convertScoreLayout(score, targetLayout) {
   const fromSpec = scoreSpec(score);
   const from = fromSpec.id;
   if (from === target) return false;
-  const trackIds = (score.tracks ?? []).map(t => t.id);
-  const fromGeom = layoutInfo({ layoutId: from, visibleTracks: trackIds, mode: 'score' }, score);
   const EPS = 1e-6;
-  const oldSegsByArc = new Map((score.arcs ?? []).map(arc => {
+  // Chaque arc est stocké dans la référence native de SA piste, indépendante
+  // des autres pistes : la conversion doit donc partir de cette référence-là.
+  const oldFrames = new Map((score.arcs ?? []).map(arc => {
+    const oldSpec = arcStorageSpec(score, arc);
     const segs = Array.isArray(arc.segments) && arc.segments.length
       ? arc.segments
-      : syncArcSegments(arc, fromSpec);
-    return [arc.id, segs.map(s => ({ ...s, numberOffset: s.numberOffset ? { ...s.numberOffset } : null }))];
+      : syncArcSegments(arc, oldSpec);
+    return [arc.id, {
+      spec: oldSpec,
+      segs: segs.map(s => ({ ...s, numberOffset: s.numberOffset ? { ...s.numberOffset } : null }))
+    }];
   }));
-  const findSourceSeg = (oldSegs, seg, toSpec) => {
+  const findSourceSeg = (oldSegs, seg, fromArcSpec, toArcSpec) => {
     if (!oldSegs.length) return null;
-    const probe = convertLayoutBeat(seg.startBeat, toSpec, fromSpec);
+    const probe = convertLayoutBeat(seg.startBeat, toArcSpec, fromArcSpec);
     return oldSegs.find(s => probe >= s.startBeat - EPS && probe < s.endBeat - EPS)
       ?? oldSegs.find(s => probe >= s.startBeat - EPS && probe <= s.endBeat + EPS)
       ?? oldSegs.reduce((best, s) => {
@@ -191,27 +197,29 @@ export function convertScoreLayout(score, targetLayout) {
       note.endBeat = convertLayoutBeat(note.endBeat, fromSpec, toSpec);
     }
   }
-  for (const arc of score.arcs ?? []) {
-    arc.startBeat = convertLayoutBeat(arc.startBeat, fromSpec, toSpec);
-    arc.endBeat = convertLayoutBeat(arc.endBeat, fromSpec, toSpec);
-  }
   for (const span of score.octaveSpans ?? []) {
     span.startBeat = convertLayoutBeat(span.startBeat, fromSpec, toSpec);
     span.endBeat = convertLayoutBeat(span.endBeat, fromSpec, toSpec);
   }
 
   // Conserver la position relative des arcs : on translate chaque segment de
-  // l'écart de ligne rouge entre le système source et le système cible. Le
-  // repositionnement près des notes reste réservé à l'import MIDI et au reflow.
-  const geom = layoutInfo({ layoutId: target, visibleTracks: trackIds, mode: 'score' }, score);
+  // l'écart de ligne rouge entre la référence source et la référence native
+  // cible de sa piste. Le repositionnement près des notes reste réservé à
+  // l'import MIDI et au reflow.
   for (const arc of score.arcs ?? []) {
-    const oldSegs = oldSegsByArc.get(arc.id) ?? [];
+    const frame = oldFrames.get(arc.id) ?? { spec: fromSpec, segs: [] };
+    const fromArcSpec = frame.spec;
+    const toArcSpec = arcStorageSpec(score, arc);
+    arc.startBeat = convertLayoutBeat(arc.startBeat, fromArcSpec, toArcSpec);
+    arc.endBeat = convertLayoutBeat(arc.endBeat, fromArcSpec, toArcSpec);
+    const oldSegs = frame.segs;
     arc.segments = null;
-    syncArcSegments(arc, geom.spec);
+    syncArcSegments(arc, toArcSpec);
     for (const seg of arc.segments ?? []) {
-      const src = findSourceSeg(oldSegs, seg, toSpec);
+      const src = findSourceSeg(oldSegs, seg, fromArcSpec, toArcSpec);
       if (!src) continue;
-      const dy = (geom.redYs[seg.system] ?? 0) - (fromGeom.redYs[src.system] ?? 0);
+      const dy = systemTopY(seg.system, toArcSpec, null)
+        - systemTopY(src.system, fromArcSpec, null);
       if (Number.isFinite(src.yLeft)) seg.yLeft = src.yLeft + dy;
       if (Number.isFinite(src.yRight)) seg.yRight = src.yRight + dy;
       seg.originY = Number.isFinite(src.originY)
@@ -771,7 +779,7 @@ export function reflowTrackRegister(score, trackId = score.activeTrackId ?? 1, n
   // Les SOE fixés à la main ne sont pas reconstruits : on ne crée un signe
   // automatique que pour les notes que l'utilisateur n'a pas déjà couvertes.
   const coveredManually = (n, direction) => (score.octaveSpans ?? []).some(s =>
-    !s.auto && s.direction === direction
+    !s.auto && s.direction === direction && spanOwner(s) === id
     && n.beat >= s.startBeat - 1e-6 && n.beat <= s.endBeat + 1e-6);
   let added = 0;
   const minLength = 1 / MEASURE.defaultSubdivision;
@@ -821,25 +829,22 @@ export function reflowTrackRegister(score, trackId = score.activeTrackId ?? 1, n
   // géométrie de flux : on les recalcule dans une géométrie de flux (piste
   // seule), jamais couplée, pour que la reprojection conserve leur système.
   if (!Array.isArray(notes)) {
-    const visible = [id];
-    const flowGeom = layoutInfo({
-      layoutId: score.layout,
-      visibleTracks: visible,
-      mode: 'part'
-    }, score);
-    const spec = scoreFlowSpec(score);
+    // La géométrie de flux de CETTE piste ne dépend ni du nombre de pistes ni
+    // de la vue : c'est dans ce repère que ses arcs sont stockés.
+    const geom = trackFlowGeometry(track, score.layout, track.laMidi ?? score.laMidi ?? 69);
     for (const arc of (score.arcs ?? []).filter(a => (a.trackId ?? 1) === id)) {
       arc.segments = null;
-      syncArcSegments(arc, spec);
+      arc.flowFrame = 'track';
+      syncArcSegments(arc, geom.spec);
     }
     // noteY(midi, shift) === noteY(midi − shift, 0) : placeArcsNearNotes()
     // travaille avec shift = 0, donc on lui donne la hauteur équivalente.
     const shown = (score.notes ?? [])
       .filter(n => (n.trackId ?? 1) === id)
-      .map(n => ({ ...n, midi: n.midi - octaveShiftAtBeat(score, n.beat) }));
+      .map(n => ({ ...n, midi: n.midi - octaveShiftAtBeat(score, n.beat, id) }));
     const trackArcs = (score.arcs ?? []).filter(a => (a.trackId ?? 1) === id);
-    placeArcsNearNotes(shown, trackArcs, flowGeom, beat => beat,
-      trackLaMidi(score, id), spec);
+    placeArcsNearNotes(shown, trackArcs, geom, beat => beat,
+      trackLaMidi(score, id), geom.spec);
   }
   return { la, spans: added, restored: automatic.length };
 }
@@ -884,10 +889,8 @@ export function setTrackCentralLa(score, trackId, laMidi) {
     const midi = Number(n.midi);
     if (Number.isFinite(midi)) n.midi = midi + delta;
   }
-  const single = (score.tracks ?? []).length === 1;
   for (const span of score.octaveSpans ?? []) {
-    const owner = Number(span.trackId ?? (single ? track.id : -1));
-    if (owner !== track.id || !Number.isFinite(Number(span.la))) continue;
+    if (spanOwner(span) !== track.id || !Number.isFinite(Number(span.la))) continue;
     span.la = Number(span.la) + delta;
   }
   // Les segments d'arc stockent des ordonnées : noteY(midi + delta, la + delta)
@@ -895,26 +898,28 @@ export function setTrackCentralLa(score, trackId, laMidi) {
   return { trackId: track.id, from, to, delta, changed: true };
 }
 
-export function octaveShiftAtBeat(score, beat) {
-  return octaveShiftAt(score?.octaveSpans, beat);
+export function octaveShiftAtBeat(score, beat, trackId = null) {
+  return octaveShiftAt(score?.octaveSpans, beat, trackId);
 }
 
 // Fin du système qui contient `beat` : les portées naissent du beat de la note
 // jusqu'à cette borne, puis l'utilisateur peut les étirer en beat absolu.
-export function systemEndBeat(score, beat) {
-  const spec = scoreSpec(score);
+export function systemEndBeat(score, beat, trackId = null) {
+  const spec = trackId == null ? scoreSpec(score) : trackArcSpec(score, trackId);
   const { page, system } = splitFlow(beat, spec);
   return systemBoundaryBeat(page, system, spec) - 1e-6;
 }
 
 function normalizeSpan(score, span) {
   const direction = span.direction === 'up' ? 'up' : 'down';
+  const trackId = spanOwner(span, score.activeTrackId ?? 1);
   let start = Math.max(0, roundSpanBeat(span.startBeat));
   // Pas de durée minimale imposée : un SOE cadré entre deux attaques voisines
   // qui ne franchissent pas la rouge peut être très court sans les absorber.
   let end = Math.max(start + 1e-6, roundSpanBeat(span.endBeat));
   for (const other of score.octaveSpans ?? []) {
-    if (other.id === span.id || other.direction !== direction) continue;
+    if (other.id === span.id || other.direction !== direction
+        || spanOwner(other) !== trackId) continue;
     if (start <= other.endBeat + 1e-6 && end >= other.startBeat - 1e-6) {
       start = Math.min(start, other.startBeat);
       end = Math.max(end, other.endBeat);
@@ -922,9 +927,8 @@ function normalizeSpan(score, span) {
   }
   return {
     id: span.id ?? nextSpanId++, direction, startBeat: start, endBeat: end,
+    trackId,
     ...(span.auto ? { auto: true } : {}),
-    ...(Number.isFinite(Number(span.trackId))
-      ? { trackId: Math.round(Number(span.trackId)) } : {}),
     ...(Number.isFinite(Number(span.la)) ? { la: Math.round(Number(span.la)) } : {}),
     ...(Number.isFinite(Number(span.minOffset))
       ? { minOffset: Number(span.minOffset) } : {}),
@@ -934,7 +938,8 @@ function normalizeSpan(score, span) {
 }
 
 // Deux portées de sens opposé ne peuvent pas se chevaucher : au mieux elles se
-// touchent à un beat. Une portée de même sens qui se recouvre est fusionnée.
+// touchent à un beat, et uniquement sur la même piste. Une portée de même sens
+// qui se recouvre est fusionnée, sans jamais franchir la frontière des pistes.
 export function addOctaveSpan(score, span) {
   if (!Array.isArray(score.octaveSpans)) score.octaveSpans = [];
   const candidate = normalizeSpan(score, {
@@ -942,12 +947,14 @@ export function addOctaveSpan(score, span) {
     id: span.id ?? nextSpanId++
   });
   const conflict = score.octaveSpans.some(other =>
-    other.direction !== candidate.direction
+    spanOwner(other) === candidate.trackId
+    && other.direction !== candidate.direction
     && candidate.startBeat < other.endBeat - 1e-6
     && candidate.endBeat > other.startBeat + 1e-6);
   if (conflict) return null;
   score.octaveSpans = score.octaveSpans.filter(other =>
-    other.direction !== candidate.direction
+    spanOwner(other) !== candidate.trackId
+    || other.direction !== candidate.direction
     || other.endBeat < candidate.startBeat - 1e-6
     || other.startBeat > candidate.endBeat + 1e-6);
   score.octaveSpans.push(candidate);
@@ -967,7 +974,8 @@ export function removeOctaveSpan(score, id) {
 export function resizeOctaveSpan(score, id, startBeat, endBeat) {
   const span = (score.octaveSpans ?? []).find(s => s.id === id);
   if (!span) return null;
-  const range = resizeSpanRange(score, { ...span, startBeat, endBeat });
+  const range = resizeSpanRange(score, { ...span, startBeat, endBeat },
+    spanOwner(span));
   if (!range) {
     // Plus aucune note ne justifie le signe sur la nouvelle plage : il
     // disparaît, comme au nettoyage automatique.
@@ -998,11 +1006,13 @@ export function syncOctaveSpans(score) {
   score.octaveSpans = score.octaveSpans.filter(span => {
     const shift = octaveShiftOf(span.direction);
     const octave = Math.abs(shift);
+    const owner = spanOwner(span);
     const inSpan = (score.notes ?? []).filter(n =>
-      n.beat >= span.startBeat - 1e-6 && n.beat <= span.endBeat + 1e-6);
+      (n.trackId ?? 1) === owner
+      && n.beat >= span.startBeat - 1e-6 && n.beat <= span.endBeat + 1e-6);
     return inSpan.some(n => {
-      const reg = trackRegister(score, n.trackId ?? 1);
-      const lineMidi = trackLaMidi(score, n.trackId ?? 1) + shift
+      const reg = trackRegister(score, owner);
+      const lineMidi = trackLaMidi(score, owner) + shift
         + (shift > 0 ? reg.maxOffset - octave : reg.minOffset + octave);
       // Une note posée sur la rouge normale n'implique pas le SOE : il faut
       // franchir la rouge, strictement au-dessus en aigu, en dessous au grave.
@@ -1025,9 +1035,11 @@ function spanAttackCrosses(score, notesAtBeat, direction) {
   return notesAtBeat.some(n => spanNoteCrosses(score, n, direction));
 }
 
-function sortedSpanAttacks(score, startBeat = -Infinity, endBeat = Infinity) {
+function sortedSpanAttacks(score, startBeat = -Infinity, endBeat = Infinity,
+                           trackId = null) {
   const byBeat = new Map();
   for (const n of score.notes ?? []) {
+    if (trackId != null && (n.trackId ?? 1) !== Number(trackId)) continue;
     const beat = Number(n.beat);
     if (!Number.isFinite(beat) || beat < startBeat - 1e-6 || beat > endBeat + 1e-6) continue;
     if (!byBeat.has(beat)) byBeat.set(beat, []);
@@ -1069,9 +1081,10 @@ function frameSpanRun(score, direction, attacks, firstIndex, lastIndex) {
 
 // Limites du système qui contient `beat` : un SOE créé à la main ne franchit
 // pas la ligne rouge de fin de système, même si les notes suivantes franchissent
-// aussi la rouge sur le système d'après.
-function spanSystemBounds(score, beat) {
-  const spec = scoreSpec(score);
+// aussi la rouge sur le système d'après. Les bornes suivent la référence native
+// de la piste propriétaire.
+function spanSystemBounds(score, beat, trackId = null) {
+  const spec = trackId == null ? scoreSpec(score) : trackArcSpec(score, trackId);
   const { page, system } = splitFlow(beat, spec);
   const playable = spec.playablePerLine ?? Math.max(1, spec.beatsPerLine - 1);
   return {
@@ -1080,9 +1093,9 @@ function spanSystemBounds(score, beat) {
   };
 }
 
-function framedSpanForBeat(score, beat, direction) {
-  const { start, end } = spanSystemBounds(score, beat);
-  const attacks = sortedSpanAttacks(score, start, end);
+function framedSpanForBeat(score, beat, direction, trackId) {
+  const { start, end } = spanSystemBounds(score, beat, trackId);
+  const attacks = sortedSpanAttacks(score, start, end, trackId);
   const idx = attacks.findIndex(a => Math.abs(a.beat - beat) < 1e-6);
   if (idx < 0 || !spanAttackCrosses(score, attacks[idx].notes, direction)) return null;
   let first = idx;
@@ -1094,8 +1107,8 @@ function framedSpanForBeat(score, beat, direction) {
 
 // Beats d'un SOE manuel qui franchissent réellement la rouge normale. Un
 // accord entier suit le signe dès que l'une de ses notes le justifie.
-function eligibleSpanBeats(score, span, startBeat, endBeat) {
-  const attacks = sortedSpanAttacks(score, startBeat, endBeat);
+function eligibleSpanBeats(score, span, startBeat, endBeat, trackId) {
+  const attacks = sortedSpanAttacks(score, startBeat, endBeat, trackId);
   return attacks.map(({ beat, notes }) => ({
     beat,
     ok: spanAttackCrosses(score, notes, span.direction)
@@ -1105,10 +1118,10 @@ function eligibleSpanBeats(score, span, startBeat, endBeat) {
 // Recale un SOE NOUVEAU sur la suite continue de notes qui dépassent la rouge.
 // La marge visuelle (0,25 temps) place le signe juste avant la première note et
 // juste après la dernière, sans jamais absorber une note voisine non concernée.
-function clampManualSpan(score, span) {
-  const sys = spanSystemBounds(score, span.startBeat);
+function clampManualSpan(score, span, trackId) {
+  const sys = spanSystemBounds(score, span.startBeat, trackId);
   const attacks = sortedSpanAttacks(score,
-    Math.max(span.startBeat, sys.start), Math.min(span.endBeat, sys.end));
+    Math.max(span.startBeat, sys.start), Math.min(span.endBeat, sys.end), trackId);
   if (!attacks.length) return { ...span };
   const first = attacks.findIndex(item => spanAttackCrosses(score, item.notes, span.direction));
   if (first < 0) return null;
@@ -1123,22 +1136,25 @@ function clampManualSpan(score, span) {
 // n'en garder qu'un. On conserve alors exactement les beats visés ; il suffit
 // qu'une note franchissant la rouge reste dans la plage. Une plage sans aucune
 // note reste libre, comme dans clampManualSpan().
-function resizeSpanRange(score, span) {
-  const beats = eligibleSpanBeats(score, span, span.startBeat, span.endBeat);
+function resizeSpanRange(score, span, trackId) {
+  const beats = eligibleSpanBeats(score, span, span.startBeat, span.endBeat, trackId);
   if (!beats.length || beats.some(item => item.ok)) return { ...span };
   return null;
 }
 
-export function ensureOctaveSpan(score, beat, direction) {
-  const framed = framedSpanForBeat(score, beat, direction);
-  const fallbackEnd = Math.max(beat + 2e-6, systemEndBeat(score, beat));
+export function ensureOctaveSpan(score, beat, direction,
+                                 trackId = score.activeTrackId ?? 1) {
+  const owner = Number(trackId) || 1;
+  const framed = framedSpanForBeat(score, beat, direction, owner);
+  const fallbackEnd = Math.max(beat + 2e-6, systemEndBeat(score, beat, owner));
   // Le beat visé peut être posé sur la rouge (ou devant) : dans ce cas on
   // recale quand même sur la première note qui franchit réellement la ligne.
   const fallback = clampManualSpan(score, {
     startBeat: beat, endBeat: fallbackEnd, direction
-  }) ?? { startBeat: beat, endBeat: fallbackEnd };
+  }, owner) ?? { startBeat: beat, endBeat: fallbackEnd };
   const range = framed ?? fallback;
-  const existing = (score.octaveSpans ?? []).find(s => s.direction === direction
+  const existing = (score.octaveSpans ?? []).find(s =>
+    spanOwner(s) === owner && s.direction === direction
     && beat >= s.startBeat - 1e-6 && beat <= s.endBeat + 1e-6);
   if (existing) {
     // Ne pas déformer un SOE existant (surtout s'il a été ajusté à la main) :
@@ -1147,13 +1163,15 @@ export function ensureOctaveSpan(score, beat, direction) {
     if (range.endBeat > existing.endBeat + 1e-6) existing.endBeat = range.endBeat;
     return existing;
   }
-  return addOctaveSpan(score, { startBeat: range.startBeat, endBeat: range.endBeat, direction });
+  return addOctaveSpan(score, {
+    startBeat: range.startBeat, endBeat: range.endBeat, direction, trackId: owner
+  });
 }
 
 export function clampNoteMidi(score, midi, beat, trackId = null) {
   const track = trackId == null ? (score.activeTrackId ?? 1) : trackId;
-  return clampMidi(midi, trackLaMidi(score, track), octaveShiftAtBeat(score, beat),
-    trackRegister(score, track));
+  return clampMidi(midi, trackLaMidi(score, track),
+    octaveShiftAtBeat(score, beat, track), trackRegister(score, track));
 }
 
 export function addNote(score, midi, beat, endBeat = null, trackId = null,
@@ -1189,7 +1207,7 @@ export function moveNote(score, id, { midi, beat }) {
   const note = score.notes.find(n => n.id === id);
   if (!note) return false;
   const track = note.trackId ?? 1;
-  if (midi != null) note.midi = clampNoteMidi(score, midi, note.beat);
+  if (midi != null) note.midi = clampNoteMidi(score, midi, note.beat, track);
   if (beat != null) {
     const next = snapToSubdivision(score, beat, track);
     if (note.endBeat != null) {
@@ -1233,9 +1251,30 @@ export function restoreScore(target, source) {
   // piste valide, mais les arcs multi-pistes restent sur la leur après undo.
   for (const arc of target.arcs) arc.trackId = validTrackId(target, arc.trackId);
   target.octaveSpans = (source.octaveSpans ?? []).map(s => ({ ...s }));
+  inferLegacySpanTracks(target);
+  migrateArcFrames(target);
   target.swing = clampSwing(source.swing);
   nextSpanId = Math.max(nextSpanId, ...target.octaveSpans.map(s => s.id + 1), 1);
   nextId = Math.max(nextId, ...source.notes.map(n => n.id + 1), 1);
+}
+
+// Les scores antérieurs à l'ancrage par piste pouvaient enregistrer un SOE sans
+// trackId. Une fois les notes chargées, on attribue la portée à l'unique piste
+// dont les notes franchissent sa ligne rouge ; sinon la piste 1 reste la
+// propriétaire par défaut. L'identifiant est ensuite toujours explicite.
+function inferLegacySpanTracks(score, onlyIds = null) {
+  for (const span of score.octaveSpans ?? []) {
+    if (onlyIds && !onlyIds.has(span.id)) continue;
+    const explicit = Number(span.trackId);
+    if (Number.isFinite(explicit) && explicit >= 1) continue;
+    const owners = new Set();
+    for (const n of score.notes ?? []) {
+      if (!Number.isFinite(Number(n.beat))
+          || n.beat < span.startBeat - 1e-6 || n.beat > span.endBeat + 1e-6) continue;
+      if (spanNoteCrosses(score, n, span.direction)) owners.add(n.trackId ?? 1);
+    }
+    span.trackId = owners.size === 1 ? [...owners][0] : 1;
+  }
 }
 
 export function serialize(score) {
@@ -1375,21 +1414,25 @@ export function parse(json) {
   const clampBeat = b => Math.max(0, Math.min(cap, Number(b) || 0));
   // Les portées d'octave sont lues avant les notes : leur registre élargi doit
   // déjà être connu quand on borne les hauteurs importées.
+  const unownedSpans = new Set();
   for (const rawSpan of Array.isArray(data.octaveSpans) ? data.octaveSpans : []) {
     if (!Number.isFinite(rawSpan.startBeat) || !Number.isFinite(rawSpan.endBeat)) continue;
     if (!keepBeat(rawSpan.startBeat)) { truncated = true; continue; }
     const endBeat = keepBeat(rawSpan.endBeat) ? rawSpan.endBeat : (truncated = true, cap);
-    addOctaveSpan(score, {
+    const rawTrack = Number(rawSpan.trackId);
+    if (!Number.isFinite(rawTrack) || rawTrack < 1) unownedSpans.add(rawSpan.id);
+    const span = addOctaveSpan(score, {
       id: Number.isFinite(rawSpan.id) ? Math.round(rawSpan.id) : undefined,
       direction: rawSpan.direction === 'up' ? 'up' : 'down',
       startBeat: rawSpan.startBeat,
       endBeat,
       auto: Boolean(rawSpan.auto),
-      trackId: Number.isFinite(Number(rawSpan.trackId)) ? Math.round(Number(rawSpan.trackId)) : 1,
+      trackId: Number.isFinite(rawTrack) ? Math.round(rawTrack) : 1,
       la: Number.isFinite(Number(rawSpan.la)) ? Number(rawSpan.la) : undefined,
       minOffset: Number.isFinite(Number(rawSpan.minOffset)) ? Number(rawSpan.minOffset) : undefined,
       maxOffset: Number.isFinite(Number(rawSpan.maxOffset)) ? Number(rawSpan.maxOffset) : undefined
     });
+    if (span && unownedSpans.has(rawSpan.id)) unownedSpans.add(span.id);
   }
   // Les arcs sont lus avant les notes : le snap à l'import doit déjà tenir
   // compte de la division locale la plus profonde.
@@ -1429,5 +1472,7 @@ export function parse(json) {
     }
     if (!score.measures.length) score.measures = defaultMeasures();
   }
+  inferLegacySpanTracks(score, unownedSpans);
+  migrateArcFrames(score);
   return score;
 }

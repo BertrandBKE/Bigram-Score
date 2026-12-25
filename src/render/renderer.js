@@ -2,15 +2,16 @@ import {
   GRID, VIEW, OCTAVE, STEP, MEASURE,
   PAGE_STEP, COUPLED_VIEW, systemRedYs, blancFor, layoutSpec,
   noteX, noteY, laY, splitFlow, splitCoupled, layoutInfo,
-  octaveShiftAt, systemBoundaryBeat,
+  octaveShiftAt, systemBoundaryBeat, coupledBoundaryBeat, spanOwner,
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
 } from '../core/geometry.js?v=219';
 
 import { SYMBOLS } from './symbols.js?v=219';
-import { measureAt, tempoAt, scorePageCount, scoreSpec, clampTempo, formatBpm } from '../core/score.js?v=219';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=219';
 import { arcMarkup } from './arcglyphs.js?v=219';
+import { arcStorageSpec } from '../core/arcs.js?v=219';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -119,10 +120,10 @@ function drawTime(time, spec = layoutSpec()) {
 // Portions de frontière recouvertes par une portée d'octave, pour une page et
 // une ligne rouge données. On réutilise exactement les segments du symbole :
 // le noir remplace le rouge entre les deux flèches, sans décalage d'un beat.
-function spanBoundaryIntervals(spans, spec, page, systems) {
+function spanBoundaryIntervals(spans, geom, page, systems) {
   const intervals = Array.from({ length: systems + 1 }, () => []);
   for (const span of spans ?? []) {
-    for (const seg of octaveSpanSegments(span, spec)) {
+    for (const seg of octaveSpanSegments(span, geom)) {
       if (seg.page !== page) continue;
       const boundary = span.direction === 'down' ? seg.system : seg.system + 1;
       if (boundary < 0 || boundary > systems) continue;
@@ -641,29 +642,40 @@ function ghostNotesMarkup(score, notes, geom, project, pageStep = PAGE_STEP) {
     const glyph = isBlack(n.midi, la) ? 'note-black' : 'note-white';
     const x = noteX(0).toFixed(4);
     const y = (noteY(n.midi, end.system, la, geom?.systems,
-      octaveShiftAt(score.octaveSpans, n.beat), geom) + end.page * pageStep).toFixed(4);
+      octaveShiftAt(score.octaveSpans, n.beat, n.trackId ?? 1), geom)
+      + end.page * pageStep).toFixed(4);
     return `<g class="ghost-note" transform="translate(${x},${y})">`
          + `<use href="#${glyph}"/></g>`;
   }).join('');
 }
 
-// Une portée d'octave suit la ligne rouge du système, mais l'enjambement est
-// découpé par système : la flèche de début montre la nouvelle position de la
-// ligne, la flèche de fin le retour à la position d'origine.
-function octaveSpanSegments(span, spec) {
+// Une portée d'octave suit la ligne rouge du système de SA piste ; l'enjambement
+// est découpé par système affiché, en vue couplée comme en vue de flux. La
+// flèche de début montre la nouvelle position de la ligne, la flèche de fin le
+// retour à la position d'origine.
+function octaveSpanSegments(span, geom) {
+  const spec = geom.spec;
+  const coupled = geom.layout === 'coupled';
+  const owner = spanOwner(span);
+  const atBeat = beat => coupled
+    ? splitCoupled(beat, owner, geom) : splitFlow(beat, spec);
+  const boundaryFor = (page, rowOrSystem) => (coupled
+    ? coupledBoundaryBeat(page, rowOrSystem, geom) - 1e-6
+    : systemBoundaryBeat(page, rowOrSystem, spec) - 1e-6);
   const segs = [];
   let start = Math.max(0, span.startBeat);
   let guard = 0;
   while (start < span.endBeat - 1e-6 && guard++ < 128) {
-    const { page, system } = splitFlow(start, spec);
-    const boundary = systemBoundaryBeat(page, system, spec);
+    const at = atBeat(start);
+    const boundary = boundaryFor(at.page, coupled ? at.row : at.system);
     const end = Math.min(span.endBeat, boundary);
     if (end > start + 1e-6) {
       segs.push({
-        page, system, startBeat: start, endBeat: end,
-        localStart: splitFlow(start, spec).time,
+        page: at.page, system: at.system, row: at.row,
+        startBeat: start, endBeat: end,
+        localStart: at.time,
         localEnd: Math.abs(end - boundary) < 1e-6
-          ? spec.playablePerLine : splitFlow(end, spec).time,
+          ? spec.playablePerLine : atBeat(end).time,
         first: segs.length === 0,
         last: end >= span.endBeat - 1e-6
       });
@@ -689,7 +701,7 @@ function octaveSpanMarkup(span, geom, pageStep = PAGE_STEP, selected = null) {
   const spec = geom.spec;
   const ys = systemRedYs(geom.systems, spec, geom);
   const isSelected = selected?.has?.(`s:${span.id}`) ? ' selected' : '';
-  return octaveSpanSegments(span, spec).map(seg => {
+  return octaveSpanSegments(span, geom).map(seg => {
     const original = span.direction === 'down'
       ? ys[seg.system] : ys[seg.system + 1];
     const shifted = span.direction === 'down'
@@ -809,8 +821,9 @@ export function createRenderer(svg) {
   function rebuildStatic(pages, geom, spans = []) {
     const spec = specOf(geom);
     const spanKey = (spans ?? []).map(s =>
-      `${s.id}:${s.startBeat}:${s.endBeat}:${s.direction}`).join('|');
-    const key = `${pages}:${spec.id}:${geom.layout}:${geom.systems}:${spanKey}`;
+      `${s.id}:${spanOwner(s)}:${s.startBeat}:${s.endBeat}:${s.direction}`).join('|');
+    const key = `${pages}:${spec.id}:${geom.layout}:${geom.systems}`
+      + `:${(geom.trackIds ?? []).join(',')}:${spanKey}`;
     if (key === staticKey) return;
     staticKey = key;
     matrixPageCount = pages;
@@ -842,7 +855,7 @@ export function createRenderer(svg) {
       `<text class="page-number" x="${SHEET_INSET + 9}" `
       + `y="${SHEET_INSET + 16}">${p + 1}</text>`, null, pageStep);
     gridLayer.innerHTML = pagesMarkup(pages, p => gridMarkup(geom.systems, spec,
-      spanBoundaryIntervals(spans, spec, p, geom.systems), geom),
+      spanBoundaryIntervals(spans, geom, p, geom.systems), geom),
       viewTransform, pageStep);
     blancLayer.innerHTML = pagesMarkup(pages, () => blancMarkup(geom.systems, spec, geom),
       viewTransform, pageStep);
@@ -886,6 +899,8 @@ export function createRenderer(svg) {
       const visible = new Set(trackIds);
       const visibleNotes = score.notes.filter(n => visible.has(n.trackId ?? 1));
       const visibleArcs = (score.arcs ?? []).filter(a => visible.has(a.trackId ?? 1));
+      const visibleSpans = (score.octaveSpans ?? [])
+        .filter(s => visible.has(spanOwner(s)));
       const trackColor = id => (score.tracks ?? DEFAULT_SCORE.tracks)
         .find(t => t.id === id)?.color ?? '#000000';
       const geom = layoutInfo({ ...view, layoutId: score.layout ?? 'landscape',
@@ -911,12 +926,11 @@ export function createRenderer(svg) {
       // La page blanche de réserve porte elle aussi la matrice du bigram :
       // c'est un retour à la ligne, pas une page spéciale sans grille.
       const matrixPages = pageCount + 1;
-      rebuildStatic(matrixPages, geom, score.octaveSpans ?? []);
+      rebuildStatic(matrixPages, geom, visibleSpans);
       currentNumbering = buildBarNumbering(score, geom, matrixPages);
       const viewTransform = transformFor(geom);
       const pageStep = flowPageStep(geom);
-      const arcOptions = { pageStep, project, spec: geom.spec,
-        fromSpec: scoreSpec(score), geom };
+      const arcOptions = { pageStep, project, spec: geom.spec, geom };
       for (const layer of [spansLayer, arcsLayer, ghostLayer, notesLayer, endsLayer]) {
         setFlowTransform(layer, geom);
       }
@@ -936,10 +950,15 @@ export function createRenderer(svg) {
         p => barPages[p].numbers, viewTransform, geom.pageHeight);
       subdivisionsLayer.innerHTML = pagesMarkup(matrixPages,
         p => subdivisionsMarkup(score, p, geom), viewTransform, geom.pageHeight);
-      arcsLayer.innerHTML = visibleArcs.map(arc =>
-        arcMarkup(arc, { ...arcOptions, selected: selected.has(`a:${arc.id}`),
-          color: trackColor(arc.trackId ?? 1) })).join('');
-      spansLayer.innerHTML = (score.octaveSpans ?? []).map(span =>
+      arcsLayer.innerHTML = visibleArcs.map(arc => {
+        // Chaque arc garde sa référence de flux native : la projection vers la
+        // vue affichée ne modifie jamais ses segments stockés.
+        const storage = arcStorageSpec(score, arc);
+        return arcMarkup(arc, { ...arcOptions, spec: storage, fromSpec: storage,
+          selected: selected.has(`a:${arc.id}`),
+          color: trackColor(arc.trackId ?? 1) });
+      }).join('');
+      spansLayer.innerHTML = visibleSpans.map(span =>
         octaveSpanMarkup(span, geom, pageStep, selected)).join('');
       ghostLayer.innerHTML = ghostNotesMarkup(score, visibleNotes, geom, project, pageStep);
 
@@ -959,7 +978,7 @@ export function createRenderer(svg) {
           const x = noteX(time).toFixed(4);
           const la = geom.laMidis?.[system] ?? score.laMidi;
           const y = (noteY(n.midi, system, la, geom.systems,
-            octaveShiftAt(score.octaveSpans, n.beat), geom) + page * pageStep).toFixed(4);
+            octaveShiftAt(score.octaveSpans, n.beat, n.trackId ?? 1), geom) + page * pageStep).toFixed(4);
           const cls = ['note', selected.has(`n:${n.id}`) ? 'selected' : '', n.id === hoveredId ? 'hover' : '',
             activeIds.has(n.id) ? 'active' : ''].filter(Boolean).join(' ');
           const glyph = isBlack(n.midi, la) ? 'note-black' : 'note-white';
@@ -985,7 +1004,7 @@ export function createRenderer(svg) {
           const x = noteX(time).toFixed(4);
           const la = geom.laMidis?.[system] ?? score.laMidi;
           const y = (noteY(n.midi, system, la, geom.systems,
-            octaveShiftAt(score.octaveSpans, n.beat), geom) + page * pageStep).toFixed(4);
+            octaveShiftAt(score.octaveSpans, n.beat, n.trackId ?? 1), geom) + page * pageStep).toFixed(4);
           const cls = ['note', selected.has(`n:${n.id}`) ? 'selected' : '', n.id === hoveredId ? 'hover' : '',
             activeIds.has(n.id) ? 'active' : ''].filter(Boolean).join(' ');
           const glyph = isBlack(n.midi, la) ? 'note-black' : 'note-white';
@@ -1023,7 +1042,7 @@ export function createRenderer(svg) {
         const x = noteX(time).toFixed(4);
         const la = geom.laMidis?.[system] ?? score.laMidi;
         const y = (noteY(n.midi, system, la, geom.systems,
-          octaveShiftAt(score.octaveSpans, n.beat), geom) + page * pageStep).toFixed(4);
+          octaveShiftAt(score.octaveSpans, n.beat, n.trackId ?? 1), geom) + page * pageStep).toFixed(4);
         const endClass = ['note-end', selected.has(`e:${n.id}`) ? 'selected' : ''].filter(Boolean).join(' ');
         const track = n.trackId ?? 1;
         const transform = `translate(${x},${y})`;
@@ -1074,10 +1093,12 @@ export function createRenderer(svg) {
         : currentGeom.layout === 'coupled'
           ? (beat, trackId) => splitCoupled(beat, trackId, currentGeom) : null;
       setFlowTransform(draftLayer, currentGeom);
+      const storage = currentScore && draft
+        ? arcStorageSpec(currentScore, draft) : currentGeom.spec;
       draftLayer.innerHTML = draft
         ? arcMarkup(draft, { draft: true, color, project,
-          pageStep: flowPageStep(currentGeom), spec: currentGeom.spec,
-          fromSpec: currentScore ? scoreSpec(currentScore) : currentGeom.spec }) : '';
+          pageStep: flowPageStep(currentGeom), spec: storage,
+          fromSpec: storage, geom: currentGeom }) : '';
     },
 
     // Fenêtre de rendu : une page (avec sa réserve), une plage { from, to },
@@ -1242,7 +1263,8 @@ export function createRenderer(svg) {
       const rank = rankOf(point.midi ?? 0, la);
       const showLine = Number.isFinite(point.midi) && rank % 2 === 0 && rank % 6 !== 0;
       for (const line of cursorLines) line.style.display = showLine ? '' : 'none';
-      const shift = octaveShiftAt(currentScore?.octaveSpans, point.beat ?? at.beat ?? 0);
+      const shift = octaveShiftAt(currentScore?.octaveSpans,
+        point.beat ?? at.beat ?? 0, point.trackId ?? 1);
       const flowY = noteY(point.midi, at.system, la,
         currentGeom.systems, shift, currentGeom) + (at.page ?? 0) * pageStep;
       const transform = transformFor(currentGeom);

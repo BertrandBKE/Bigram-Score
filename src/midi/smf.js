@@ -4,13 +4,18 @@
 // la quarte. Le tempo MIDI (microsecondes par quarte) est converti dans cette
 // même unité, de sorte que la durée absolue soit exactement conservée.
 
-import { MEASURE, flowCap, layoutInfo, octaveShiftAt } from '../core/geometry.js?v=219';
+import {
+  MEASURE, flowCap, layoutInfo, octaveShiftAt, trackFlowGeometry, laForTrack
+} from '../core/geometry.js?v=219';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark, clampVelocity,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
 } from '../core/score.js?v=219';
-import { placeArcsNearNotes, syncArcSegments, applyDefaultNumberOffset } from '../core/arcs.js?v=219';
+import {
+  placeArcsNearNotes, syncArcSegments, applyDefaultNumberOffset,
+  arcStorageSpec
+} from '../core/arcs.js?v=219';
 import { detectArcs, applyArcs } from './arcDetection.js?v=219';
 
 const DEFAULT_TEMPO_MICROS = 500000;
@@ -564,8 +569,11 @@ function prepareImport(score, input, options = {}) {
     arc.startBeat = Math.min(cap, projectWith(playable, arc.startBeat));
     arc.endBeat = Math.min(cap, projectWith(playable, arc.endBeat));
     // Les segments créés par applyArcs() utilisent la spec paysage par défaut :
-    // on les reconstruit dans la vraie géométrie du score avant de les placer.
+    // on les reconstruit dans la référence native de la piste propriétaire,
+    // indépendante du nombre de pistes importées.
+    arc.flowFrame = 'track';
     arc.segments = [];
+    const spec = arcStorageSpec(score, arc);
     syncArcSegments(arc, spec);
   }
 
@@ -587,11 +595,18 @@ function prepareImport(score, input, options = {}) {
   // équivaut à noteY(midi − shift, 0) : c'est cette hauteur-là, et non
   // midi + shift, qui correspond aux têtes réellement dessinées sous un SOE.
   const shownNotes = raw.notes.map(n => ({
-    ...n, midi: n.midi - octaveShiftAt(score.octaveSpans, projectWith(playable, n.beat))
+    ...n, midi: n.midi - octaveShiftAt(score.octaveSpans,
+      projectWith(playable, n.beat), n.trackId ?? 1)
   }));
   for (const arc of arcs) {
-    placeArcsNearNotes(shownNotes, [arc], geom,
-      beat => projectWith(playable, beat), score.laMidi);
+    const owner = arc.trackId ?? 1;
+    const track = score.tracks.find(t => t.id === owner);
+    const arcGeom = trackFlowGeometry(track ?? score.tracks[0], score.layout,
+      laForTrack(track ?? score.tracks[0], score.laMidi));
+    const arcSpec = arcStorageSpec(score, arc);
+    placeArcsNearNotes(shownNotes.filter(n => (n.trackId ?? 1) === owner),
+      [arc], arcGeom, beat => projectWith(playable, beat), arcGeom.laMidis[0],
+      arcSpec);
     // V219 : les arcs détectés reçoivent le même décalage de chiffre que les
     // arcs tracés à la souris, avec le signe du côté finalement choisi.
     applyDefaultNumberOffset(arc);
