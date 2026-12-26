@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY, systemTopY, spanOwner
-} from '../core/geometry.js?v=219';
+} from '../core/geometry.js?v=220';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,17 +15,17 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=219';
+} from '../core/score.js?v=220';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
   arcStorageSpec, trackArcSpec
-} from '../core/arcs.js?v=219';
+} from '../core/arcs.js?v=220';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=219';
+} from '../render/arcglyphs.js?v=220';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -1027,12 +1027,13 @@ export function createEditor({
       const destSpec = trackFrame(activeTrack());
       const step = flowPageStep();
       // Conversion de la référence source vers la référence native de la piste
-      // cible : la projection à l'écran reste celle de l'original.
-      const convertY = (beat, y) => {
-        const from = splitFlow(beat, sourceSpec);
-        const to = splitFlow(beat, destSpec);
+      // cible : la projection à l'écran reste celle de l'original. Le beat
+      // source et le beat collé peuvent appartenir à des systèmes différents.
+      const convertY = (sourceBeat, destBeat, y) => {
+        const from = splitFlow(sourceBeat, sourceSpec);
+        const to = splitFlow(destBeat, destSpec);
         const dy = (to.page - from.page) * step
-          + systemTopY(to.system, destSpec, null)
+          + systemTopY(to.system, destSpec, geometry())
           - systemTopY(from.system, sourceSpec, null);
         return (Number.isFinite(y) ? y : 0) + dy;
       };
@@ -1042,7 +1043,7 @@ export function createEditor({
         trackId: activeTrack(),
         division: item.division,
         orientation: item.orientation,
-        originY: convertY(oldSegs[0]?.startBeat ?? item.startBeat,
+        originY: convertY(oldSegs[0]?.startBeat ?? item.startBeat, startBeat,
           oldSegs[0]?.originY ?? item.originY ?? 0)
       });
       // Reprendre la géométrie de l'original (hauteur, courbure, chiffre
@@ -1053,7 +1054,7 @@ export function createEditor({
           const e = i === oldSegs.length - 1 ? arc.endBeat : wrapBeat(seg.endBeat + delta);
           const at = splitFlow(s, destSpec);
           const boundary = systemBoundaryBeat(at.page, at.system, destSpec);
-          const dy = convertY(seg.startBeat, 0);
+          const dy = convertY(seg.startBeat, s, 0);
           return {
             ...seg,
             page: at.page,
@@ -2183,8 +2184,14 @@ export function createEditor({
             // Le seuil est strict : la note est déjà au-delà de la rouge, le
             // signe qui la couvre peut être créé avant le bornage final.
             // Ko (87) ne crée rien ; Ko+1 (88) crée le SOE et garde sa hauteur.
-            if (moved.octaveShift > 0) ensureOctaveSpan(score, beat, 'down', owner);
-            else ensureOctaveSpan(score, beat, 'up', owner);
+            const restoreActive = score.activeTrackId;
+            score.activeTrackId = owner;
+            try {
+              if (moved.octaveShift > 0) ensureOctaveSpan(score, beat, 'down');
+              else ensureOctaveSpan(score, beat, 'up');
+            } finally {
+              score.activeTrackId = restoreActive;
+            }
           }
           moveNoteKeepingEnd(itemId, targetMidi, beat);
         }

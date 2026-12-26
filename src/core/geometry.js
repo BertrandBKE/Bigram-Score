@@ -266,10 +266,17 @@ export function trackFlowGeometry(track, layoutId = 'landscape', fallbackLa = 69
   const octaves = octavesForTrack(track);
   const la = laForTrack(track, fallbackLa);
   const register = octaves === PIANO_OCTAVES ? REGISTER_PIANO : REGISTER;
+  // Même empilement exact que layoutInfo() : les lignes rouges mesurées dans
+  // le SVG d'origine sont arrondies au millième, alors que la géométrie de flux
+  // cumule des octaves entières sans dérive.
+  const redYs = [GRID.redY0];
+  for (let s = 0; s < spec.systems; s++) {
+    redYs.push(redYs[s] + octaves * OCTAVE);
+  }
   return {
     layoutId: spec.id, spec, view: spec.view, pageHeight: spec.pageHeight,
     beatsPerLine: spec.beatsPerLine, playablePerLine: spec.playablePerLine,
-    redYs: spec.redYs, octaves: Array(spec.systems).fill(octaves),
+    redYs, octaves: Array(spec.systems).fill(octaves),
     laMidis: Array(spec.systems).fill(la),
     registers: Array(spec.systems).fill(register),
     transform: spec.transform, layout: 'flow', systems: spec.systems,

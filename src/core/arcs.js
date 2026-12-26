@@ -17,7 +17,7 @@ import {
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec,
   scoreFlowSpec, trackFlowSpec, trackFlowGeometry, octavesForTrack, laForTrack,
   octaveShiftAt, PIANO_SPEC, PIANO_PORTRAIT_SPEC
-} from './geometry.js?v=219';
+} from './geometry.js?v=220';
 
 // Un score porte son layout et ses pistes ; les fonctions d'arc acceptent aussi
 // une spec explicite. Un arc ancré à sa piste (`flowFrame: 'track'`) est toujours
@@ -39,6 +39,7 @@ export function trackArcSpec(score, trackId = score?.activeTrackId) {
 
 // Spécification dans laquelle les segments de `arc` sont réellement stockés.
 export function arcStorageSpec(score, arc = null) {
+  if (arc && arc.trackId != null) return trackArcSpec(score, arc.trackId);
   if (arc?.flowFrame === 'track') return trackArcSpec(score, arc.trackId);
   if (arc?.flowSpecId) return layoutSpec(arc.flowSpecId);
   return scoreFlowSpec(score);
@@ -412,24 +413,32 @@ export function placeArcsNearNotes(notes, arcs, geom,
     const segments = Array.isArray(arc.segments) && arc.segments.length
       ? arc.segments : syncArcSegments(arc, spec);
     const placed = [];
+    const owner = arc.trackId ?? 1;
+    const isCoupled = geom?.layout === 'coupled';
     for (const seg of segments) {
+      const segBeat = Number.isFinite(seg.startBeat) ? seg.startBeat : arc.startBeat;
+      const segAt = isCoupled
+        ? splitCoupled(segBeat, owner, geom) : splitFlow(segBeat, spec);
+      const targetSystem = isCoupled ? segAt.system : seg.system;
+      const targetPage = isCoupled ? segAt.page : (seg.page ?? 0);
       const inside = list.filter(n => {
         if (!n || n.type === 'off') return false;
+        if ((n.trackId ?? 1) !== owner) return false;
         const beat = projectBeat(n.beat);
         if (!Number.isFinite(beat)
           || beat < arc.startBeat - EPS || beat > arc.endBeat + EPS) return false;
-        const at = geom?.layout === 'coupled'
+        const at = isCoupled
           ? splitCoupled(beat, n.trackId, geom) : splitFlow(beat, spec);
-        return at.page === (seg.page ?? 0) && at.system === seg.system;
+        return at.page === targetPage && at.system === targetSystem;
       });
       if (!inside.length) { placed.push(seg); continue; }
-      const ys = inside.map(n => noteY(n.midi, seg.system,
-        geom?.laMidis?.[seg.system] ?? fallbackLa, systems, 0, geom));
+      const ys = inside.map(n => noteY(n.midi, targetSystem,
+        geom?.laMidis?.[targetSystem] ?? fallbackLa, systems, 0, geom));
       const lo = Math.min(...ys);
       const hi = Math.max(...ys);
-      const bounds = segmentSpec && segmentSpec !== geom?.spec
-        ? systemBounds(seg.system, segmentSpec.systems, segmentSpec)
-        : systemBounds(seg.system, systems, spec, geom);
+      const bounds = !isCoupled && segmentSpec && segmentSpec !== geom?.spec
+        ? systemBounds(targetSystem, segmentSpec.systems, segmentSpec)
+        : systemBounds(targetSystem, systems, geom?.spec ?? spec, geom);
       const above = lo - bounds.top >= bounds.bottom - hi;
       const y = above
         ? Math.max(bounds.top + gap, lo - gap)
@@ -798,18 +807,19 @@ export function parseArcs(data, spec = null) {
     .map(a => {
       const division = validDivision(a.division) ?? 3;
       const orientation = validOrientation(a.orientation) ?? 'e';
-      const provenance = {
-        flowFrame: a.flowFrame,
-        flowSpecId: a.flowSpecId
-      };
-      const storage = specFor(spec, provenance);
-      const limit = flowLimit(Math.max(Number(a.startBeat) || 0, Number(a.endBeat) || 0),
-        storage);
       // La piste fait partie de l'arc au même titre que son tempo ou sa
       // division : sans cette recopie, undo/redo et l'import JSON ramenaient
       // tous les arcs sur la piste 1 (le `?? 1` des consommateurs).
       const rawTrack = Number(a.trackId);
       const trackId = Number.isFinite(rawTrack) ? Math.max(1, Math.round(rawTrack)) : 1;
+      const provenance = {
+        flowFrame: a.flowFrame,
+        flowSpecId: a.flowSpecId,
+        trackId
+      };
+      const storage = specFor(spec, provenance);
+      const limit = flowLimit(Math.max(Number(a.startBeat) || 0, Number(a.endBeat) || 0),
+        storage);
       const arc = {
         id: Number.isFinite(a.id) ? a.id : nextArcId++,
         trackId,

@@ -8,12 +8,12 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=219';
+} from './geometry.js?v=220';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains,
   arcStorageSpec, trackArcSpec, migrateArcFrames
-} from './arcs.js?v=219';
+} from './arcs.js?v=220';
 
 let nextId = 1;
 
@@ -206,6 +206,8 @@ export function convertScoreLayout(score, targetLayout) {
   // l'écart de ligne rouge entre la référence source et la référence native
   // cible de sa piste. Le repositionnement près des notes reste réservé à
   // l'import MIDI et au reflow.
+  const trackIds = (score.tracks ?? []).map(t => t.id);
+  const geom = layoutInfo({ layoutId: target, visibleTracks: trackIds, mode: 'score' }, score);
   for (const arc of score.arcs ?? []) {
     const frame = oldFrames.get(arc.id) ?? { spec: fromSpec, segs: [] };
     const fromArcSpec = frame.spec;
@@ -214,7 +216,10 @@ export function convertScoreLayout(score, targetLayout) {
     arc.endBeat = convertLayoutBeat(arc.endBeat, fromArcSpec, toArcSpec);
     const oldSegs = frame.segs;
     arc.segments = null;
-    syncArcSegments(arc, toArcSpec);
+    // Une piste seule partage la spec de la vue ; dès qu'il y en a plusieurs,
+    // chaque arc reste ancré dans sa propre référence native.
+    if (toArcSpec === geom.spec) syncArcSegments(arc, geom.spec);
+    else syncArcSegments(arc, toArcSpec);
     for (const seg of arc.segments ?? []) {
       const src = findSourceSeg(oldSegs, seg, fromArcSpec, toArcSpec);
       if (!src) continue;

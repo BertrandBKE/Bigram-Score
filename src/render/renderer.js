@@ -6,12 +6,12 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=219';
+} from '../core/geometry.js?v=220';
 
-import { SYMBOLS } from './symbols.js?v=219';
-import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=219';
-import { arcMarkup } from './arcglyphs.js?v=219';
-import { arcStorageSpec } from '../core/arcs.js?v=219';
+import { SYMBOLS } from './symbols.js?v=220';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=220';
+import { arcMarkup } from './arcglyphs.js?v=220';
+import { arcStorageSpec } from '../core/arcs.js?v=220';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -660,27 +660,28 @@ function octaveSpanSegments(span, geom) {
   const atBeat = beat => coupled
     ? splitCoupled(beat, owner, geom) : splitFlow(beat, spec);
   const boundaryFor = (page, rowOrSystem) => (coupled
-    ? coupledBoundaryBeat(page, rowOrSystem, geom) - 1e-6
-    : systemBoundaryBeat(page, rowOrSystem, spec) - 1e-6);
+    ? coupledBoundaryBeat(page, rowOrSystem, geom)
+    : systemBoundaryBeat(page, rowOrSystem, spec));
   const segs = [];
   let start = Math.max(0, span.startBeat);
   let guard = 0;
   while (start < span.endBeat - 1e-6 && guard++ < 128) {
     const at = atBeat(start);
     const boundary = boundaryFor(at.page, coupled ? at.row : at.system);
+    if (!(boundary > start + 1e-6)) break;
     const end = Math.min(span.endBeat, boundary);
     if (end > start + 1e-6) {
       segs.push({
         page: at.page, system: at.system, row: at.row,
         startBeat: start, endBeat: end,
         localStart: at.time,
-        localEnd: Math.abs(end - boundary) < 1e-6
+        localEnd: end >= boundary - 1e-6
           ? spec.playablePerLine : atBeat(end).time,
         first: segs.length === 0,
         last: end >= span.endBeat - 1e-6
       });
     }
-    start = end;
+    start = boundary;
   }
   return segs;
 }
