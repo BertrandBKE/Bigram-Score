@@ -1,9 +1,9 @@
 import {
   addTrack, validTrackId, trackLaMidi, reflowTrackRegister,
   LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
-} from '../core/score.js?v=220';
-import { layoutInfo, octaveName } from '../core/geometry.js?v=220';
-import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=220';
+} from '../core/score.js?v=221';
+import { layoutInfo, octaveName } from '../core/geometry.js?v=221';
+import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=221';
 
 // Mixer flottant : une seule grille, une seule tête. Il ne possède aucun son
 // et ne duplique aucun calque ; il pilote seulement les pistes visibles, la

@@ -1,12 +1,12 @@
 import {
   GRID, VIEW, MEASURE, OCTAVE, STEP, MAX_FLOW_PAGES, COUPLED_VIEW, systemRedYs,
   PAGE_STEP, clampMidi, clampFlowBeat, nearestMidi, nearestNote, NOTE_NAMES,
-  noteX, noteY, splitFlow, splitCoupled, coupledBeat, coupledPageOfBeat,
+  noteX, noteY, splitFlow, splitCoupled, projectEndBeat, coupledBeat, coupledPageOfBeat,
   coupledWriteLimit, coupledResolveBeat, layoutInfo,
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY, systemTopY, spanOwner
-} from '../core/geometry.js?v=220';
+} from '../core/geometry.js?v=221';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,17 +15,17 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=220';
+} from '../core/score.js?v=221';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
   arcStorageSpec, trackArcSpec
-} from '../core/arcs.js?v=220';
+} from '../core/arcs.js?v=221';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=220';
+} from '../render/arcglyphs.js?v=221';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -160,6 +160,9 @@ export function createEditor({
   const trackFrame = trackId => trackArcSpec(score, trackId ?? activeTrack());
   const project = (beat, trackId) => geometry().layout === 'coupled'
     ? splitCoupled(beat, trackId, geometry()) : splitFlow(beat, specOf(geometry()));
+  // Un chevron sur une frontière reste sur la ligne qu'il termine : l'outil fin
+  // et le glisser de chevron suivent exactement la projection du rendu.
+  const projectEnd = (beat, trackId) => projectEndBeat(beat, trackId, geometry());
   // Le pas de flux est la hauteur d'une page divisée par le scale : c'est le
   // même décalage que celui utilisé par le renderer pour notes et arcs.
   const flowPageStep = (g = geometry()) =>
@@ -444,10 +447,12 @@ export function createEditor({
     // précédente : en Score/Groupe, chaque système appartient à un instrument.
     const track = found.trackId ?? activeTrack();
     const beat = snapBeat(trackView(score, track), found.beat);
+    const projected = (endTool || drag?.kind === 'end')
+      ? projectEnd(beat, track) : project(beat, track);
     return {
       midi: found.midi, beat, trackId: track,
       laMidi: geometry().laMidis?.[found.system ?? system] ?? score.laMidi,
-      ...project(beat, track)
+      ...projected
     };
   }
 
@@ -2308,7 +2313,7 @@ export function createEditor({
             selected.add(noteKey(note.id));
           }
           if (Number.isFinite(note.endBeat)) {
-            const end = project(note.endBeat, note.trackId ?? 1);
+            const end = projectEnd(note.endBeat, note.trackId ?? 1);
             const endShift = end.page * flowPageStep();
             if (inside(noteX(end.time),
               noteY(note.midi, end.system, g.laMidis?.[end.system] ?? score.laMidi,

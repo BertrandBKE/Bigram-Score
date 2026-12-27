@@ -622,6 +622,22 @@ export function splitFlow(beat, spec = LAYOUTS.landscape) {
   return { page, system, time: local - system * playable };
 }
 
+// Projection d'un chevron de fin de note (FDN). Un beat tombant exactement sur
+// une frontière de système ou de page est l'alias du temps 0 de la ligne
+// suivante pour une tête de note ; un chevron, lui, termine la ligne qu'il
+// coupe et reste sur la colonne de barre (playablePerLine) de cette ligne.
+export function splitFlowEnd(beat, spec = LAYOUTS.landscape) {
+  const at = splitFlow(beat, spec);
+  if (at.time <= POSITION_EPS && (Number(beat) || 0) > POSITION_EPS) {
+    const playable = spec.playablePerLine ?? Math.max(1, spec.beatsPerLine - 1);
+    if (at.system > 0) return { ...at, system: at.system - 1, time: playable };
+    // Dernier système de la page : la frontière mène au système 0 suivant.
+    const prev = splitFlow(Math.max(0, beat - POSITION_EPS), spec);
+    return { ...prev, time: playable };
+  }
+  return at;
+}
+
 // Frontière entre systèmes en beat global : le dernier système d'une page
 // continue sur le système 0 de la page suivante.
 export function systemBoundaryBeat(page, system, spec = LAYOUTS.landscape) {
@@ -793,6 +809,31 @@ export function splitCoupled(beat, trackId, geom) {
     system: row * count + index,
     time: local - row * beats
   };
+}
+
+// Même règle que splitFlowEnd, en vue couplée : un chevron sur une frontière
+// reste sur la ligne de sa piste (rang précédent), à la colonne de barre.
+export function splitCoupledEnd(beat, trackId, geom) {
+  const at = splitCoupled(beat, trackId, geom);
+  if (at.time <= POSITION_EPS && (Number(beat) || 0) > POSITION_EPS) {
+    const beats = geom?.playablePerLine ?? Math.max(1, (geom?.beatsPerLine ?? GRID.beats) - 1);
+    if (at.row > 0) {
+      const row = at.row - 1;
+      return { ...at, row, system: row * (geom?.tracksPerPage ?? 1) + at.trackIndex, time: beats };
+    }
+    const prev = splitCoupled(Math.max(0, beat - POSITION_EPS), trackId, geom);
+    return { ...prev, time: beats };
+  }
+  return at;
+}
+
+// À n'utiliser que pour les chevrons de fin de note : les têtes, la tête de
+// lecture, les arcs et les SOE conservent la projection générique.
+export function projectEndBeat(beat, trackId, geom = null) {
+  if (geom?.layout === 'coupled') return splitCoupledEnd(beat, trackId, geom);
+  const spec = geom?.spec ?? (trackId && typeof trackId === 'object'
+    ? trackId : LAYOUTS.landscape);
+  return splitFlowEnd(beat, spec);
 }
 
 export function coupledBeat(page, system, time, geom) {

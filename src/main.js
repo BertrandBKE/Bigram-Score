@@ -1,26 +1,26 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=220';
-import { createRenderer } from './render/renderer.js?v=220';
-import { createEditor } from './interaction/editor.js?v=220';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=220';
-import { createMixer } from './interaction/mixer.js?v=220';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=220';
-import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=220';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=221';
+import { createRenderer } from './render/renderer.js?v=221';
+import { createEditor } from './interaction/editor.js?v=221';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=221';
+import { createMixer } from './interaction/mixer.js?v=221';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=221';
+import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=221';
 import {
-  octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled,
+  octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled, projectEndBeat,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=220';
+} from './core/geometry.js?v=221';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=220';
-import { ORIENTATIONS } from './core/arcs.js?v=220';
-import { arcIconMarkup } from './render/arcglyphs.js?v=220';
-import { printScore } from './render/pdfprint.js?v=220';
-import { createAudioEngine } from './midi/audio.js?v=220';
-import { createSequencer } from './midi/sequencer.js?v=220';
-import { importSmfProgressive } from './midi/smf.js?v=220';
-import { exportSmf } from './midi/exportsmf.js?v=220';
+} from './core/score.js?v=221';
+import { ORIENTATIONS } from './core/arcs.js?v=221';
+import { arcIconMarkup } from './render/arcglyphs.js?v=221';
+import { printScore } from './render/pdfprint.js?v=221';
+import { createAudioEngine } from './midi/audio.js?v=221';
+import { createSequencer } from './midi/sequencer.js?v=221';
+import { importSmfProgressive } from './midi/smf.js?v=221';
+import { exportSmf } from './midi/exportsmf.js?v=221';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -117,14 +117,41 @@ pageNumbersBtn.textContent = '№ Page';
 toolbar.insertBefore(pageNumbersBtn, measureBtn.nextSibling);
 // v169 : import JSON réel. Le bouton et son champ de fichier sont créés ici
 // pour garder index.html intact, comme le sélecteur de format et « № Page ».
-// Le libellé de l'export est abrégé à l'exécution pour gagner de la place.
+// Les actions d'import/export sont regroupées sous deux menus « Import » et
+// « Export » tout en conservant leurs ids et handlers existants.
 const exportBtn = document.getElementById('export');
-if (exportBtn) exportBtn.textContent = 'Exp JSON';
+if (exportBtn) exportBtn.textContent = 'JSON';
+function createIoMenu(id, label) {
+  const wrap = document.createElement('span');
+  wrap.className = 'io-menu';
+  wrap.id = `${id}-menu`;
+  const trigger = document.createElement('button');
+  trigger.id = `${id}-trigger`;
+  trigger.type = 'button';
+  trigger.textContent = `${label} ▾`;
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-expanded', 'false');
+  const popup = document.createElement('span');
+  popup.id = `${id}-popup`;
+  popup.className = 'io-popup';
+  popup.setAttribute('role', 'menu');
+  popup.hidden = true;
+  trigger.setAttribute('aria-controls', popup.id);
+  wrap.append(trigger, popup);
+  return { wrap, trigger, popup };
+}
+const importMenu = createIoMenu('import', 'Import');
+const exportMenu = createIoMenu('export', 'Export');
+if (exportBtn) toolbar.insertBefore(importMenu.wrap, exportBtn);
+else toolbar.appendChild(importMenu.wrap);
+if (exportBtn) toolbar.insertBefore(exportMenu.wrap, exportBtn);
+else toolbar.appendChild(exportMenu.wrap);
+if (exportBtn) exportMenu.popup.appendChild(exportBtn);
 const importBtn = document.createElement('button');
 importBtn.id = 'import-json';
 importBtn.type = 'button';
 importBtn.title = 'Importer un score JSON';
-importBtn.textContent = 'Imp JSON';
+importBtn.textContent = 'JSON';
 const importInput = document.createElement('input');
 importInput.id = 'import-json-file';
 importInput.type = 'file';
@@ -139,12 +166,10 @@ saveJsonBtn.type = 'button';
 saveJsonBtn.textContent = 'Sauver JSON';
 saveJsonBtn.disabled = true;
 saveJsonBtn.title = 'Importer un JSON pour activer la sauvegarde (Ctrl+S)';
-// Le champ reste frère du bouton : sinon son clic remonterait au bouton et
+// Le champ reste frère du menu : sinon son clic remonterait au bouton et
 // redéclencherait importInput.click() en boucle.
-if (exportBtn) toolbar.insertBefore(importBtn, exportBtn);
-else toolbar.appendChild(importBtn);
-toolbar.insertBefore(importInput, importBtn);
-toolbar.insertBefore(saveJsonBtn, exportBtn);
+toolbar.insertBefore(importInput, importMenu.wrap);
+toolbar.insertBefore(saveJsonBtn, exportMenu.wrap.nextSibling);
 let savedJson = null;
 function setSavedJson(handle, name) {
   savedJson = name ? { handle, name } : null;
@@ -153,6 +178,8 @@ function setSavedJson(handle, name) {
     ? `Enregistrer dans ${savedJson.name} (Ctrl+S)`
     : 'Importer un JSON pour activer la sauvegarde (Ctrl+S)';
 }
+importBtn.setAttribute('role', 'menuitem');
+importMenu.popup.appendChild(importBtn);
 importBtn.addEventListener('click', async () => {
   if (!window.showOpenFilePicker) {
     importInput.click();
@@ -174,19 +201,20 @@ importBtn.addEventListener('click', async () => {
   }
 });
 // v172 : import MIDI réel, créé ici pour garder index.html intact. Le champ
-// reste lui aussi frère du bouton, pour éviter une boucle de clic.
+// reste lui aussi frère du menu, pour éviter une boucle de clic.
 const importMidiBtn = document.createElement('button');
 importMidiBtn.id = 'import-midi';
 importMidiBtn.type = 'button';
 importMidiBtn.title = 'Importer un fichier MIDI (.mid)';
-importMidiBtn.textContent = 'Imp MIDI';
+importMidiBtn.textContent = 'MIDI';
+importMidiBtn.setAttribute('role', 'menuitem');
 const importMidiInput = document.createElement('input');
 importMidiInput.id = 'import-midi-file';
 importMidiInput.type = 'file';
 importMidiInput.accept = 'audio/midi,audio/x-midi,.mid,.midi';
 importMidiInput.hidden = true;
-toolbar.insertBefore(importMidiBtn, importInput);
-toolbar.insertBefore(importMidiInput, importMidiBtn);
+toolbar.appendChild(importMidiInput);
+importMenu.popup.append(importMidiBtn, importBtn);
 importMidiBtn.addEventListener('click', () => importMidiInput.click());
 // v170 : impression native en A4, feuilles blanches seules. Le bouton reste
 // créé ici pour ne pas toucher à index.html.
@@ -195,23 +223,81 @@ pdfBtn.id = 'export-pdf';
 pdfBtn.type = 'button';
 pdfBtn.title = 'Imprimer / enregistrer en PDF';
 pdfBtn.textContent = 'PDF';
-if (exportBtn) toolbar.insertBefore(pdfBtn, exportBtn.nextSibling);
-else toolbar.appendChild(pdfBtn);
-// v172 : export SMF type 1, placé entre Exp JSON et PDF.
+pdfBtn.setAttribute('role', 'menuitem');
+// v172 : export SMF type 1, premier élément du pop-up Export.
 const exportMidiBtn = document.createElement('button');
 exportMidiBtn.id = 'export-midi';
 exportMidiBtn.type = 'button';
 exportMidiBtn.title = 'Exporter le score en fichier MIDI (.mid)';
-exportMidiBtn.textContent = 'Exp MIDI';
-toolbar.insertBefore(exportMidiBtn, pdfBtn);
+exportMidiBtn.textContent = 'MIDI';
+exportMidiBtn.setAttribute('role', 'menuitem');
+if (exportBtn) exportBtn.setAttribute('role', 'menuitem');
+if (exportBtn) exportMenu.popup.append(exportMidiBtn, exportBtn, pdfBtn);
+else exportMenu.popup.append(exportMidiBtn, pdfBtn);
+// Un seul pop-up ouvert à la fois ; fermeture au clic extérieur ou à Échap.
+const ioMenus = [importMenu, exportMenu];
+function closeIoMenus(restoreFocus = false) {
+  for (const m of ioMenus) {
+    const wasOpen = !m.popup.hidden;
+    m.popup.hidden = true;
+    m.trigger.setAttribute('aria-expanded', 'false');
+    if (wasOpen && restoreFocus) m.trigger.focus();
+  }
+}
+function toggleIoMenu(menu) {
+  const willOpen = menu.popup.hidden;
+  closeIoMenus();
+  setArcMenuOpen(false);
+  menu.popup.hidden = !willOpen;
+  menu.trigger.setAttribute('aria-expanded', String(willOpen));
+}
+for (const m of ioMenus) {
+  m.trigger.addEventListener('click', event => {
+    event.stopPropagation();
+    toggleIoMenu(m);
+  });
+  m.popup.addEventListener('click', event => {
+    if (event.target.closest('button')) closeIoMenus();
+  });
+  m.popup.addEventListener('keydown', event => {
+    const items = [...m.popup.querySelectorAll('button')];
+    const i = items.indexOf(event.target.closest('button'));
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      items[(i + step + items.length) % items.length]?.focus();
+    }
+  });
+}
 const endBtn = document.getElementById('note-end');
 const arcToolBtn = document.getElementById('arc-tool');
 if (endBtn) endBtn.title = 'Placer une fin de note (>) sur une ligne active (E)';
 if (arcToolBtn) arcToolBtn.title = "Déployer un arc de division par glisser (A)";
 const arcMenu = document.getElementById('arc-menu');
+const arcMenuWrap = document.getElementById('arc-menu-wrap');
 const arcDivision = document.getElementById('arc-division');
 const arcOrient = document.getElementById('arc-orient');
 const arcWarning = document.getElementById('arc-warning');
+// Un seul panneau flottant ouvert à la fois, sans réserver de place dans la barre.
+function setArcMenuOpen(open, restoreFocus = false) {
+  const wasOpen = !arcMenu.hidden;
+  if (open) closeIoMenus();
+  arcMenu.hidden = !open;
+  arcToolBtn.setAttribute('aria-expanded', String(open));
+  if (!open && wasOpen && restoreFocus) arcToolBtn.focus();
+}
+document.addEventListener('click', event => {
+  if (!ioMenus.some(m => m.wrap.contains(event.target))
+      && !arcMenuWrap?.contains(event.target)) {
+    closeIoMenus();
+    setArcMenuOpen(false);
+  }
+});
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (!arcMenu.hidden) setArcMenuOpen(false, true);
+  else closeIoMenus(true);
+});
 const zoomOutBtn = document.getElementById('zoom-out');
 const zoomLevelBtn = document.getElementById('zoom-level');
 const zoomInBtn = document.getElementById('zoom-in');
@@ -293,7 +379,7 @@ function describe(note) {
        + `Sbv=${subdivisionNumber(time, measure.subdivision)} · `
        + `système ${system + 1}` + (page ? ` · page ${page + 1}` : '')
        + ` · beat ${displayTime(time)}`
-       + (Number.isFinite(note.endBeat) ? ` · fin > ${displayTime((projectBeat(note.endBeat, note.trackId)).time)}` : '');
+       + (Number.isFinite(note.endBeat) ? ` · fin > ${displayTime(projectEndBeat(note.endBeat, note.trackId, geom).time)}` : '');
 }
 
 function syncArcMenu() {
@@ -306,7 +392,6 @@ function syncArcMenu() {
     btn.classList.toggle('active', btn.dataset.orientation === settings.orientation);
   }
   arcToolBtn.classList.toggle('active', editor.arcTool);
-  arcMenu.hidden = !(editor.arcTool || arc);
   arcWarning.textContent = arcMessage;
 }
 
@@ -602,22 +687,28 @@ function toggleEndTool() {
   const on = !editor.endTool;
   editor.setEndTool(on);
   endBtn.classList.toggle('active', on);
-  if (on) arcToolBtn.classList.remove('active');
+  if (on) setArcMenuOpen(false);
   arcMessage = '';
   updateStatus();
 }
-function toggleArcTool() {
-  const on = !editor.arcTool;
-  editor.setArcTool(on);
-  arcToolBtn.classList.toggle('active', on);
-  if (on) endBtn.classList.remove('active');
+function toggleArcTool(fromButton = false) {
+  if (fromButton && !arcMenu.hidden) {
+    setArcMenuOpen(false, true);
+  } else if (editor.arcTool) {
+    editor.setArcTool(false);
+    setArcMenuOpen(false);
+  } else {
+    editor.setArcTool(true);
+    endBtn.classList.remove('active');
+    if (fromButton) setArcMenuOpen(true);
+  }
   arcMessage = '';
   updateStatus();
 }
 endBtn.addEventListener('click', toggleEndTool);
-arcToolBtn.addEventListener('click', toggleArcTool);
+arcToolBtn.addEventListener('click', () => toggleArcTool(true));
 bindToolShortcut(isEndToolKey, toggleEndTool);
-bindToolShortcut(isArcToolKey, toggleArcTool);
+bindToolShortcut(isArcToolKey, () => toggleArcTool(false));
 arcDivision.addEventListener('change', () => {
   // 2…7 préparent le prochain arc ; un arc existant n'est jamais modifié.
   editor.setArcSetting('division', Number(arcDivision.value));
@@ -812,7 +903,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=220`);
+      const response = await fetch(`${demoFixture.file}?v=221`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

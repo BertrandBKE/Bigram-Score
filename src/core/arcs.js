@@ -17,7 +17,7 @@ import {
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec,
   scoreFlowSpec, trackFlowSpec, trackFlowGeometry, octavesForTrack, laForTrack,
   octaveShiftAt, PIANO_SPEC, PIANO_PORTRAIT_SPEC
-} from './geometry.js?v=220';
+} from './geometry.js?v=221';
 
 // Un score porte son layout et ses pistes ; les fonctions d'arc acceptent aussi
 // une spec explicite. Un arc ancré à sa piste (`flowFrame: 'track'`) est toujours

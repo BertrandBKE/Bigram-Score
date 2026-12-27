@@ -1,17 +1,17 @@
 import {
   GRID, VIEW, OCTAVE, STEP, MEASURE,
   PAGE_STEP, COUPLED_VIEW, systemRedYs, blancFor, layoutSpec,
-  noteX, noteY, laY, splitFlow, splitCoupled, layoutInfo,
+  noteX, noteY, laY, splitFlow, splitCoupled, projectEndBeat, layoutInfo,
   octaveShiftAt, systemBoundaryBeat, coupledBoundaryBeat, spanOwner,
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=220';
+} from '../core/geometry.js?v=221';
 
-import { SYMBOLS } from './symbols.js?v=220';
-import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=220';
-import { arcMarkup } from './arcglyphs.js?v=220';
-import { arcStorageSpec } from '../core/arcs.js?v=220';
+import { SYMBOLS } from './symbols.js?v=221';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=221';
+import { arcMarkup } from './arcglyphs.js?v=221';
+import { arcStorageSpec } from '../core/arcs.js?v=221';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -913,6 +913,7 @@ export function createRenderer(svg) {
       }
       const project = (beat, trackId) => geom.layout === 'coupled'
         ? splitCoupled(beat, trackId, geom) : splitFlow(beat, geom.spec);
+      const projectEnd = (beat, trackId) => projectEndBeat(beat, trackId, geom);
       currentGeom = geom;
       const measure = measureAt(score, 0);
       const tempo = tempoAt(score, 0);
@@ -1039,7 +1040,7 @@ export function createRenderer(svg) {
         .map(el => [Number(el.dataset.endOf), el]));
       for (const n of visibleNotes) {
         if (!Number.isFinite(n.endBeat)) continue;
-        const { page, system, time } = project(n.endBeat, n.trackId ?? 1);
+        const { page, system, time } = projectEnd(n.endBeat, n.trackId ?? 1);
         const x = noteX(time).toFixed(4);
         const la = geom.laMidis?.[system] ?? score.laMidi;
         const y = (noteY(n.midi, system, la, geom.systems,

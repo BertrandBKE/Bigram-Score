@@ -27,9 +27,21 @@ h1 { font-size: clamp(20px, 2.4vw, 28px); margin: 0 0 4px; letter-spacing: -.02e
 h1 span { color: var(--accent); }
 header p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .toolbar {
+  position: relative; z-index: 20;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   margin-bottom: 12px;
 }
+/* Menus Import / Export : panneau hors flux, posé sous le déclencheur. */
+.io-menu { position: relative; display: inline-flex; }
+.io-popup {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  min-width: 120px; padding: 6px; white-space: nowrap;
+  background: #101728; border: 1px solid rgba(255,255,255,.18);
+  border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,.5);
+}
+.io-popup[hidden] { display: none; }
+.io-popup button { width: 100%; text-align: left; }
 button {
   appearance: none; border: 1px solid var(--border); background: rgba(255,255,255,.05);
   color: var(--text); border-radius: 9px; padding: 7px 12px; font: inherit; font-size: 13px;
@@ -63,16 +75,12 @@ button.active {
 .swing-field #swing-value {
   min-width: 32px; color: var(--text); font-variant-numeric: tabular-nums;
 }
+/* Réglages d'arc : même popup hors flux que Import / Export, sous le bouton. */
 .arc-menu {
-  display: inline-flex; align-items: center; gap: 9px;
-  padding: 4px 9px; border: 1px solid var(--border); border-radius: 10px;
-  background: rgba(255,255,255,.03);
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  min-width: 186px; padding: 9px 11px;
 }
-/* La boîte reste dans le flux même quand le menu ne sert pas : sans cela,
-   l'apparition du menu ajoute une ligne à la barre et décale toute la page. */
-.arc-menu[hidden] {
-  display: inline-flex; visibility: hidden; pointer-events: none;
-}
+.arc-menu[hidden] { display: none; }
 .arc-orient { display: inline-flex; gap: 4px; }
 .arc-orient button {
   display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
@@ -90,9 +98,10 @@ button.active {
 .layout-switch button { min-width: 34px; padding: 5px 7px; line-height: 1; }
 .layout-switch button svg { display: block; }
 .arc-warning {
-  color: #facc15; font-size: 11px; max-width: 190px; min-height: 1.4em;
+  color: #facc15; font-size: 11px; max-width: 240px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.arc-warning:empty { display: none; }
 #zoom-out, #zoom-in, #undo, #redo, #page-prev, #page-next, #mixer-toggle {
   min-width: 34px; padding: 7px 9px; font-size: 16px; line-height: 1;
 }
