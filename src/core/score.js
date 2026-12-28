@@ -8,12 +8,12 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=221';
+} from './geometry.js?v=222';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains,
   arcStorageSpec, trackArcSpec, migrateArcFrames
-} from './arcs.js?v=221';
+} from './arcs.js?v=222';
 
 let nextId = 1;
 

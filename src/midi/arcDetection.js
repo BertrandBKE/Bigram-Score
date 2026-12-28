@@ -4,9 +4,17 @@
 // une tolérance d'au moins un demi-tick, portée à 0,005 beat par le plancher de
 // round-trip MIDI, pour absorber l'arrondi des tuplets impairs écrits en ticks
 // entiers (85/256) et les décalages PhotoScore → DAW ; les appels directs gardent EPS.
+//
+// RÈGLE GÉNÉRALE (v222) : si toutes les attaques d'un temps, y compris sur ses
+// subdivisions, tombent sur la subdivision de la mesure, aucun arc ne doit
+// exister sur ce temps ni sur aucune de ses subdivisions. Les fenêtres candidate
+// sont donc ancrées sur la grille de la mesure et rejetées dès que leur intérieur
+// traverse un temps « déjà sur subdivision », ce qui interdit les chaînes
+// d'arcs décalées (contretemps) sans toucher aux temps qui exigent une division
+// plus fine ou un tuplet.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=221';
-import { measureAt, measureStartBeat } from '../core/score.js?v=221';
+import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=222';
+import { measureAt, measureStartBeat } from '../core/score.js?v=222';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram
@@ -44,14 +52,40 @@ function overlaps(a, b) {
   return a.endBeat > b.startBeat + EPS && b.endBeat > a.startBeat + EPS;
 }
 
-// v202 : les bornes restent des attaques pendant la détection. On ne retouche
-// que les arcs déjà retenus, et seulement dans deux cas très bornés :
+// Règle générale : un temps est « sur subdivision » si toutes ses attaques
+// (et toutes ses subdivisions) appartiennent déjà à la grille de la mesure.
+// Un temps sans attaque est aussi sur subdivision : aucun arc ne doit le
+// traverser pour aller chercher une attaque voisine.
+export function beatOnGridMap(onsets, sub, min, max) {
+  const map = new Map();
+  const first = Math.floor(min + EPS);
+  const last = Math.ceil(max - EPS);
+  for (let k = first; k <= last; k++) map.set(k, true);
+  for (const f of onsets) {
+    const k = Math.floor(f.num / f.den + EPS);
+    if (!map.has(k)) map.set(k, true);
+    if (!onGrid(f, sub, 0)) map.set(k, false);
+  }
+  return map;
+}
+
+// Vrai si l'arc peut occuper tous les temps que son intérieur traverse :
+// chacun doit contenir au moins une attaque hors grille de mesure.
+export function arcObeysBeatRule(start, end, beatOnGrid) {
+  for (let k = Math.floor(start + EPS); k < end - EPS; k++) {
+    if (beatOnGrid.get(k) !== false) return false;
+  }
+  return true;
+}
+
+// On ne retouche que les arcs déjà retenus, et seulement dans deux cas très
+// bornés :
 //   1. l'arc déborde sur une mesure dont les attaques sont déjà sur la grille
 //      binaire : on le ramène à la barre (la suite n'a pas besoin de l'arc) ;
 //   2. l'arc commence au milieu d'un temps sans attaque au début du temps,
 //      mais une note y est déjà tenue : on étend au début du temps.
 // Dans les deux cas l'arc raccourci/étendu doit rester exact sur la grille de
-// sa nouvelle région, sinon on ne change rien. Aucun arc n'est créé ni perdu.
+// sa nouvelle région et respecter la règle générale, sinon on ne change rien.
 function noteSpans(notes) {
   const events = [...(notes ?? [])]
     .filter(n => Number.isFinite(Number(n?.beat)))
@@ -110,6 +144,10 @@ export function refineBarArcs(arcs, notes, score, options = {}) {
     .filter(n => n?.type !== 'off' && Number.isFinite(Number(n?.beat)))
     .map(n => ({ ...fractionOf(n), beat: Number(n.beat) }));
   const spans = noteSpans(notes);
+  const beatOnGrid = onsets.length
+    ? beatOnGridMap(onsets, fallback, Math.min(...onsets.map(f => f.beat)),
+      Math.max(...onsets.map(f => f.beat)))
+    : new Map();
   return arcs.map(arc => {
     const spec = { ...arc };
     let { startBeat: start, endBeat: end } = spec;
@@ -143,7 +181,7 @@ export function refineBarArcs(arcs, notes, score, options = {}) {
     spec.startBeat = start;
     spec.endBeat = end;
     return spec;
-  });
+  }).filter(spec => arcObeysBeatRule(spec.startBeat, spec.endBeat, beatOnGrid));
 }
 
 function dominantTrack(notes) {
@@ -170,16 +208,23 @@ export function detectArcs(notes, score, options = {}) {
   const max = Math.max(...beats);
   const sub = Math.max(1, Math.round(
     options.subdivision ?? measureAt(score, min).subdivision ?? 2));
-  const last = Math.ceil(max * sub);
   const maxWidth = (options.maxWidth ?? MAX_WIDTH) * sub;
+  const firstCell = Math.max(0, (Math.floor(min) - 1) * sub);
+  const lastCell = (Math.ceil(max) + 1) * sub;
+  const beatOnGrid = beatOnGridMap(onsets, sub, min, max);
 
-  // Seules les cases réellement occupées peuvent ouvrir un arc. Balayer toute
-  // la grille filtrait ensuite les notes à chaque fenêtre : O(beats × notes),
-  // soit 2,6 s sur 1 256 notes. L'index binaire sur les attaques triées rend
-  // la recherche proportionnelle au nombre de fenêtres utiles.
-  const starts = [...new Set(onsets.map(f => Math.round(f.num * sub / f.den)))]
-    .filter(i => i >= Math.floor(min * sub) && i < last)
-    .sort((a, b) => a - b);
+  // Règle générale : les fenêtres sont ancrées sur la grille de la mesure et
+  // ne peuvent couvrir que des temps qui exigent une subdivision ou un tuplet.
+  // Une fenêtre valide contenant une attaque hors grille du temps k, son début
+  // tombe forcément dans k et sa fin dans k ou sur la barre suivante : on ne
+  // balaie donc que ces cases-là. L'index binaire sur les attaques triées évite
+  // de rescaniner toutes les notes à chaque fenêtre.
+  const starts = [];
+  const ends = [];
+  for (let i = firstCell; i <= lastCell; i++) {
+    if (i < lastCell && beatOnGrid.get(Math.floor(i / sub)) === false) starts.push(i);
+    if (beatOnGrid.get(Math.floor((i - 1) / sub)) === false) ends.push(i);
+  }
   const ordered = onsets.map((f, i) => ({ ...f, beat: beats[i] }))
     .sort((a, b) => a.beat - b.beat);
   const orderedBeats = ordered.map(f => f.beat);
@@ -204,22 +249,27 @@ export function detectArcs(notes, score, options = {}) {
 
   const candidates = [];
   for (const i of starts) {
-    for (let j = i + 1; j <= last && j - i <= maxWidth + EPS; j++) {
+    for (const j of ends) {
+      if (j <= i || j - i > maxWidth + EPS) continue;
       const A = i / sub;
       const B = j / sub;
+      if (!arcObeysBeatRule(A, B, beatOnGrid)) continue;
       const inside = ordered.slice(lower(A), upper(B));
-      if (inside.length < 2) continue;
-      // Les bornes de l'arc doivent être des attaques réelles : sinon on
-      // fabrique des arcs courts qui découpent un même triolet en morceaux.
+      if (!inside.length) continue;
+      // Une borne sans attaque est acceptable (accroche sur le temps), à
+      // condition que l'autre borne soit réellement attaquée : cela permet
+      // [41,42]/4 ou [7,8]/3 sans fabriquer d'arcs sur des zones vides.
       const atI = f => Math.abs(f.num * sub - i * f.den) <= (EPS + tolerance * sub) * f.den;
       const atJ = f => Math.abs(f.num * sub - j * f.den) <= (EPS + tolerance * sub) * f.den;
-      if (!inside.some(atI) || !inside.some(atJ)) continue;
-      if (!inside.some(f => !onGrid(f, sub, tolerance))) continue;
+      const boundaryAttack = inside.some(atI) || inside.some(atJ);
+      const offGrid = inside.filter(f => !onGrid(f, sub, 0));
+      if (!offGrid.length) continue;
+      const coverage = new Set(offGrid.map(f => `${f.num}/${f.den}`)).size;
+      const anchor = (i % sub === 0 ? 1 : 0) + (j % sub === 0 ? 1 : 0);
       for (let n = ARC.minDivision; n <= ARC.maxDivision; n++) {
         if (!validDivision(n) || n === sub) continue;
         // Tolérance uniquement sur 3/5/7 : les autres divisions restent
-        // strictes, pour ne pas inventer d'arcs sur des attaques déjà exactes
-        // (Beethoven garde ses 13 arcs /4).
+        // strictes, pour ne pas inventer d'arcs sur des attaques déjà exactes.
         const hitTolerance = ROUNDED_DIVISIONS.has(n) ? tolerance : 0;
         const points = new Set();
         let exact = true;
@@ -228,21 +278,29 @@ export function detectArcs(notes, score, options = {}) {
           if (hit < 0) { exact = false; break; }
           points.add(hit);
         }
-        if (!exact || points.size < 2) continue;
+        // Deux points au minimum ; une seule attaque de tuplet isolée peut
+        // encore être ancrée sur un demi-temps d'un temps hors grille, à
+        // condition qu'aucune borne ne soit attaquée ailleurs.
+        const isolated = ROUNDED_DIVISIONS.has(n) && !boundaryAttack
+          && anchor === 1 && offGrid.length === 1;
+        if (!exact || points.size < (isolated ? 1 : 2)) continue;
+        if (!boundaryAttack && !isolated && !(points.size >= 2 && coverage >= 2)) continue;
         candidates.push({
           startBeat: A, endBeat: B, division: n, orientation: 'e',
           trackId: dominantTrack(inside.map(f => f.note)),
-          // À division égale, la fenêtre la PLUS LARGE qui explique toutes les
-          // attaques gagne : sinon quatre notes sur un temps donnent deux arcs
-          // de 4 adjacents au lieu d'un seul couvrant le temps entier.
-          _rank: [n, -(B - A), A]
+          // Division la plus basse, puis bornes ancrées sur des temps entiers,
+          // puis couverture des attaques hors grille : un temps de
+          // doubles-croches donne un seul /4 ancré, jamais une chaîne décalée
+          // à .5 qui couvrirait deux temps à cheval.
+          _rank: [n, -anchor, -coverage, -(B - A), A]
         });
       }
     }
   }
 
   candidates.sort((a, b) => a._rank[0] - b._rank[0]
-    || a._rank[1] - b._rank[1] || a._rank[2] - b._rank[2]);
+    || a._rank[1] - b._rank[1] || a._rank[2] - b._rank[2]
+    || a._rank[3] - b._rank[3] || a._rank[4] - b._rank[4]);
   const accepted = [];
   const maxArcs = Math.max(0, Math.round(options.maxArcs ?? 128));
   for (const candidate of candidates) {

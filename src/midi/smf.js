@@ -6,17 +6,17 @@
 
 import {
   MEASURE, flowCap, layoutInfo, octaveShiftAt, trackFlowGeometry, laForTrack
-} from '../core/geometry.js?v=221';
+} from '../core/geometry.js?v=222';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark, clampVelocity,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=221';
+} from '../core/score.js?v=222';
 import {
   placeArcsNearNotes, syncArcSegments, applyDefaultNumberOffset,
   arcStorageSpec
-} from '../core/arcs.js?v=221';
-import { detectArcs, applyArcs } from './arcDetection.js?v=221';
+} from '../core/arcs.js?v=222';
+import { detectArcs, applyArcs } from './arcDetection.js?v=222';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4
