@@ -13,8 +13,14 @@
 // d'arcs décalées (contretemps) sans toucher aux temps qui exigent une division
 // plus fine ou un tuplet.
 
-import { ARC, validDivision, arcConflict, createArc, syncArcSegments } from '../core/arcs.js?v=222';
-import { measureAt, measureStartBeat } from '../core/score.js?v=222';
+import {
+  ARC, validDivision, arcConflict, createArc, syncArcSegments,
+  placeArcsNearNotes, arcStorageSpec, applyDefaultNumberOffset
+} from '../core/arcs.js?v=223';
+import { measureAt, measureStartBeat } from '../core/score.js?v=223';
+import {
+  layoutInfo, trackFlowGeometry, laForTrack, octaveShiftAt
+} from '../core/geometry.js?v=223';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram
@@ -322,6 +328,73 @@ export function applyArcs(score, notes, options = {}) {
       syncArcSegments(arc, score);
     }
     made.push(arc);
+  }
+  return made;
+}
+
+// Les notes d'un score sont stockées en flottants (7,333333333333333), pas en
+// fractions rationnelles comme les événements MIDI. La conversion naïve en
+// num/den à 1e-6 introduirait une erreur de ~2e-6 beat qui ferait croire à une
+// attaque hors grille /6. On retrouve donc la plus petite fraction rationnelle
+// compatible avec la tolérance (par exemple 22/3 pour un triolet).
+function rationalFromBeat(beat, eps) {
+  const value = Number(beat) || 0;
+  for (let den = 1; den <= 64; den++) {
+    const num = Math.round(value * den);
+    if (Math.abs(num / den - value) <= eps) return { num, den };
+  }
+  return { num: Math.round(value * 1e6), den: 1e6 };
+}
+
+// V223 : régénérer les arcs d'une région après une édition manuelle de sa
+// subdivision (par exemple passer une mesure importée en 4/6 à 4/2). Les notes
+// du score sont déjà snapées ; on les relit avec une tolérance serrée (1e-5 beat,
+// adaptée aux positions stockées à 1e-6) et on n'ajoute que des arcs sans
+// conflit : aucun arc existant — notamment tracé à la main — n'est supprimé ni
+// modifié, et les notes ne bougent pas.
+export function regenerateRegionArcs(score, fromBeat, toBeat = Infinity, options = {}) {
+  const from = Math.max(0, Number(fromBeat) || 0);
+  const to = Number.isFinite(Number(toBeat)) ? Number(toBeat) : Infinity;
+  const notes = (score?.notes ?? []).filter(n =>
+    Number.isFinite(Number(n?.beat)) && n.beat >= from - EPS && n.beat < to - EPS);
+  if (notes.length < 2) return [];
+  const requested = options.tolerance == null ? 1e-5 : Number(options.tolerance);
+  const tolerance = Number.isFinite(requested) ? Math.max(0, requested) : 1e-5;
+  const onsets = notes.map(n => ({ ...n, ...rationalFromBeat(n.beat, tolerance) }));
+  const specs = detectArcs(onsets, score, {
+    maxArcs: options.maxArcs ?? 128, tolerance
+  });
+  const made = [];
+  for (const spec of specs) {
+    if (arcConflict(score, spec)) continue;
+    const arc = createArc(score, spec);
+    if (arc.trackId !== spec.trackId) {
+      arc.trackId = spec.trackId;
+      syncArcSegments(arc, score);
+    }
+    made.push(arc);
+  }
+  if (made.length) {
+    // Même placement vertical que lors de l'import : les arcs se calent au
+    // plus près des têtes réellement dessinées (SOE compris).
+    const geom = layoutInfo({
+      layoutId: score.layout,
+      visibleTracks: score.tracks.map(t => t.id),
+      mode: 'score'
+    }, score);
+    const shownNotes = notes.map(n => ({
+      ...n, midi: n.midi - octaveShiftAt(score.octaveSpans, n.beat, n.trackId ?? 1)
+    }));
+    for (const arc of made) {
+      const owner = arc.trackId ?? 1;
+      const track = score.tracks.find(t => t.id === owner);
+      const arcGeom = trackFlowGeometry(track ?? score.tracks[0], score.layout,
+        laForTrack(track ?? score.tracks[0], score.laMidi));
+      const arcSpec = arcStorageSpec(score, arc);
+      placeArcsNearNotes(shownNotes.filter(n => (n.trackId ?? 1) === owner),
+        [arc], arcGeom, beat => beat, arcGeom.laMidis[0], arcSpec);
+      applyDefaultNumberOffset(arc);
+    }
   }
   return made;
 }

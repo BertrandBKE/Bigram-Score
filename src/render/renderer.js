@@ -6,12 +6,12 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=222';
+} from '../core/geometry.js?v=223';
 
-import { SYMBOLS } from './symbols.js?v=222';
-import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=222';
-import { arcMarkup } from './arcglyphs.js?v=222';
-import { arcStorageSpec } from '../core/arcs.js?v=222';
+import { SYMBOLS } from './symbols.js?v=223';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=223';
+import { arcMarkup } from './arcglyphs.js?v=223';
+import { arcStorageSpec } from '../core/arcs.js?v=223';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;

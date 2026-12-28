@@ -20,7 +20,7 @@ import {
   PIANO_SPEC, PIANO_PORTRAIT_SPEC, PIANO_PORTRAIT_SYSTEMS,
   PIANO_OCTAVES, PIANO_SYSTEM_HEIGHT, REGISTER_PIANO, CURSOR_LINE,
   systemTopY, systemShiftY, trackFlowSpec, trackFlowGeometry, spanOwner
-} from './src/core/geometry.js?v=222';
+} from './src/core/geometry.js?v=223';
 import {
   createScore, addNote, moveNote, removeNote, cloneScore, restoreScore, serialize, parse,
   clampSwing, swingDelay, swingBeat, swingLocked,
@@ -36,45 +36,47 @@ import {
   octaveShiftAtBeat, clampNoteMidi, addOctaveSpan, removeOctaveSpan,
   resizeOctaveSpan, syncOctaveSpans, ensureOctaveSpan, systemEndBeat,
   reflowTrackRegister, LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
-} from './src/core/score.js?v=222';
-import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=222';
+} from './src/core/score.js?v=223';
+import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=223';
 import {
   ARC, ORIENTATIONS, createArc, removeArc, arcConflict, arcContains, isAbove,
   arcDivisionPoints, arcSegments, innermostArc, activeDivisionAt,
   snapToArc, syncArcSegments, setArcOrientation, arcStorageSpec,
   defaultNumberOffset, applyDefaultNumberOffset, sameArcSystem,
   migrateArcFrames
-} from './src/core/arcs.js?v=222';
-import { createRenderer } from './src/render/renderer.js?v=222';
-import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=222';
+} from './src/core/arcs.js?v=223';
+import { createRenderer } from './src/render/renderer.js?v=223';
+import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=223';
 import {
   arcIconMarkup, arcMarkup, curveY, arcNumberBase, arcNumberPoint, arcNumberRect,
   arcSegmentSelectionGeometry, ARC_NUMBER_GAP
-} from './src/render/arcglyphs.js?v=222';
-import { createEditor } from './src/interaction/editor.js?v=222';
+} from './src/render/arcglyphs.js?v=223';
+import { createEditor } from './src/interaction/editor.js?v=223';
 import {
   createZoom, viewFor, focusCenter, BUTTON_STEP, MIN_ZOOM, MAX_ZOOM, EDIT_ZOOM
-} from './src/interaction/zoom.js?v=222';
-import { createMixer } from './src/interaction/mixer.js?v=222';
+} from './src/interaction/zoom.js?v=223';
+import { createMixer } from './src/interaction/mixer.js?v=223';
 import {
   bindPlayShortcut, isPlayKey, bindPageNavigation, isPageKey,
   bindEnterShortcut, isEnterKey,
   bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry
-} from './src/interaction/shortcuts.js?v=222';
+} from './src/interaction/shortcuts.js?v=223';
 import {
   canPickWritableJson, pickJsonFile, writeJsonToHandle, downloadJson, saveJson
-} from './src/interaction/fileSave.js?v=222';
-import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=222';
+} from './src/interaction/fileSave.js?v=223';
+import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=223';
 import {
   createAudioEngine, SOUND_NAMES, soundLabel, playedMidi,
   PLAY_OCTAVE_SHIFT, PLAY_OCTAVE_SHIFTS
-} from './src/midi/audio.js?v=222';
+} from './src/midi/audio.js?v=223';
 import {
   parseSmf, tickToBeat, applyConductor, notesFromSmf, importSmf,
   importSmfProgressive, subdivisionFromOnsets
-} from './src/midi/smf.js?v=222';
-import { detectArcs, applyArcs } from './src/midi/arcDetection.js?v=222';
-import { exportSmf } from './src/midi/exportsmf.js?v=222';
+} from './src/midi/smf.js?v=223';
+import {
+  detectArcs, applyArcs, regenerateRegionArcs
+} from './src/midi/arcDetection.js?v=223';
+import { exportSmf } from './src/midi/exportsmf.js?v=223';
 
 const out = document.getElementById('out');
 const _params = new URLSearchParams(location.search);
@@ -922,7 +924,7 @@ const dashCenters = dashEls.map(l => (Number(l.getAttribute('y1')) + Number(l.ge
 ok('aucun tiret sur les lignes rouges de frontière',
   dashCenters.every(y => SYSTEM_RED_YS.every(red => Math.abs(y - red) > 1e-3)),
   dashCenters.filter(y => SYSTEM_RED_YS.some(red => Math.abs(y - red) <= 1e-3)).slice(0, 5));
-const cssSource = await fetch('./styles.css?v=222').then(response => response.text());
+const cssSource = await fetch('./styles.css?v=223').then(response => response.text());
 ok('tirets intermédiaires : hauteur 1,2 et trait 0,75',
   dashEls.every(l => near(Number(l.getAttribute('y2')) - Number(l.getAttribute('y1')), 1.2, 1e-3))
   && cssSource.includes('.subdiv-dash { stroke: rgba(0,0,0,.6); stroke-width: .75;'),
@@ -3759,7 +3761,7 @@ const trackedVoice = engine.noteOn(69, null, 100, 'piano', 2);
 ok('noteOn étiquette la voix avec la piste pour son bus de volume',
   trackedVoice?.trackId === 2, trackedVoice && { trackId: trackedVoice.trackId });
 engine.noteOff(69, null, trackedVoice);
-const mainSource = await fetch('./src/main.js?v=222').then(response => response.text());
+const mainSource = await fetch('./src/main.js?v=223').then(response => response.text());
 const v137BeatL = 57;
 const v137BeatP = convertLayoutBeat(v137BeatL, PIANO_SPEC, PIANO_PORTRAIT_SPEC);
 const v137Back = convertLayoutBeat(v137BeatP, PIANO_PORTRAIT_SPEC, PIANO_SPEC);
@@ -3770,14 +3772,14 @@ ok('mixer principal relié au moteur audio pour les faders',
   /createMixer\(\{[^}]*\baudio,\s*onChange/.test(mainSource),
   mainSource.slice(mainSource.indexOf('createMixer({'),
     mainSource.indexOf('createMixer({') + 120));
-const indexSource = await fetch('./index.html?v=222').then(response => response.text());
-const editorSource = await fetch('./src/interaction/editor.js?v=222').then(response => response.text());
-const geometrySource = await fetch('./src/core/geometry.js?v=222').then(response => response.text());
-const arcsSource = await fetch('./src/core/arcs.js?v=222').then(response => response.text());
+const indexSource = await fetch('./index.html?v=223').then(response => response.text());
+const editorSource = await fetch('./src/interaction/editor.js?v=223').then(response => response.text());
+const geometrySource = await fetch('./src/core/geometry.js?v=223').then(response => response.text());
+const arcsSource = await fetch('./src/core/arcs.js?v=223').then(response => response.text());
 ok('aucune confirmation d’arc dans le code',
   !mainSource.includes('window.confirm') && !editorSource.includes('window.confirm'),
   [mainSource.includes('window.confirm'), editorSource.includes('window.confirm')]);
-const arcCssSource = await fetch('./styles.css?v=222').then(response => response.text());
+const arcCssSource = await fetch('./styles.css?v=223').then(response => response.text());
 ok('icônes compactes sur fond papier contrasté, sans libellé',
   /\.arc-orient button\s*\{[^}]*background:\s*#f4f1e8/.test(arcCssSource)
   && /\.arc-orient button\s*\{[^}]*min-width:\s*36px/.test(arcCssSource)
@@ -5036,7 +5038,7 @@ const surfaceRenderer = createRenderer(surfaceSvg);
 const surfaceScore = createScore(69);
 addNote(surfaceScore, 69, 170);
 surfaceRenderer.render(surfaceScore);
-const surfaceSource = await fetch('./src/render/renderer.js?v=222').then(r => r.text());
+const surfaceSource = await fetch('./src/render/renderer.js?v=223').then(r => r.text());
 ok('surface métal : motif bleu périodique, sans filtre coûteux',
   !!surfaceSvg.querySelector('#bigram-metal #metal-blue')
   && !!surfaceSvg.querySelector('#bigram-metal #metal-sheen')
@@ -5888,8 +5890,8 @@ ok('libellés en noir, sans point ni rectangle',
     && getComputedStyle(g.querySelector('.track-label-name')).fill === 'rgb(0, 0, 0)'),
   labelGroups.map(g => g.querySelector('.track-label-name')?.outerHTML));
 const [labelRendererSource, labelMixerSource] = await Promise.all([
-  fetch('./src/render/renderer.js?v=222').then(r => r.text()),
-  fetch('./src/interaction/mixer.js?v=222').then(r => r.text())
+  fetch('./src/render/renderer.js?v=223').then(r => r.text()),
+  fetch('./src/interaction/mixer.js?v=223').then(r => r.text())
 ]);
 ok('nom de piste : 24 caractères max, deux lignes sur l’espace central',
   labelRendererSource.includes('.slice(0, 24)')
@@ -6448,7 +6450,7 @@ ok('paysage : setPage recadre la page avec le ratio de fenêtre',
   && near(frameLandscapeBox[2], VIEW.width, 1e-6)
   && near(frameLandscapeBox[3], VIEW.width * 400 / 595.28, 1e-3),
   frameLandscapeBox);
-const zoomSource = await fetch('./src/interaction/zoom.js?v=222')
+const zoomSource = await fetch('./src/interaction/zoom.js?v=223')
   .then(response => response.text());
 ok('zoom : ratio de fenêtre et alignTopY présents',
   zoomSource.includes('viewportAspect')
@@ -7403,7 +7405,7 @@ ok('v202 : triolet à cheval sur la barre conservé',
   v202TripletArcs.map(a => [a.startBeat, a.endBeat, a.division]));
 
 // --- Import du premier exemple réel (fichier monophonie simple) ------------
-const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=222');
+const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=223');
 ok('fixture MIDI servie en HTTP', fixtureResponse.ok, fixtureResponse.status);
 const fixtureBytes = new Uint8Array(await fixtureResponse.arrayBuffer());
 const fixtureConductor = parseSmf(fixtureBytes);
@@ -7491,7 +7493,7 @@ fixtureRenderer.render(fixtureScore);
 ok('rendu de la fixture : 430 têtes visibles',
   fixtureSvg.querySelectorAll('#notes .note').length === 430,
   fixtureSvg.querySelectorAll('#notes .note').length);
-const mainJsSource = await fetch('./src/main.js?v=222').then(r => r.text());
+const mainJsSource = await fetch('./src/main.js?v=223').then(r => r.text());
 ok('main.js câble les cinq modes démo MIDI sans bouton',
   mainJsSource.includes('DEMO_MIDI')
   && mainJsSource.includes("URLSearchParams(location.search).get('demo')")
@@ -7505,7 +7507,7 @@ ok('main.js câble les cinq modes démo MIDI sans bouton',
 if (FAST) {
   skip('fixture Cuadritone 2 (631 notes, lourd)');
 } else {
-  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=222');
+  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=223');
   ok('fixture Cuadritone 2 servie en HTTP', cu2Response.ok, cu2Response.status);
   const cu2Bytes = new Uint8Array(await cu2Response.arrayBuffer());
   const cu2Conductor = parseSmf(cu2Bytes);
@@ -7568,7 +7570,7 @@ ok('subdivision bornée : triolets et attaque unique gardent la base',
   { triplet: subdivisionFromOnsets([{ beat: 1 / 3 }, { beat: 2 / 3 }]) });
 
 // --- Exemple au tempo et à l'unité différents : Acuarela do Brasil ----------
-const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=222');
+const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=223');
 ok('fixture Acuarela servie en HTTP', acResponse.ok, acResponse.status);
 const acBytes = new Uint8Array(await acResponse.arrayBuffer());
 const acConductor = parseSmf(acBytes);
@@ -7634,7 +7636,7 @@ ok('aller-retour JSON conserve les 163 notes importées',
   { count: acRoundtrip.notes.length, last: acRoundtrip.notes.at(-1) });
 
 // --- Exp Chain 1 : vrai multipiste, mesure 4/2 à 226 bpm -------------------
-const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=222');
+const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=223');
 ok('fixture Exp Chain 1 servie en HTTP', exResponse.ok, exResponse.status);
 const exBytes = new Uint8Array(await exResponse.arrayBuffer());
 const exConductor = parseSmf(exBytes);
@@ -8308,10 +8310,10 @@ ok('v132 : import progressif en lots de 500, têtes puis fins',
 
 const [v132SmfSource, v132SeqSource, v132ScoreSource, v132MainSource]
   = await Promise.all([
-  fetch('./src/midi/smf.js?v=222').then(r => r.text()),
-  fetch('./src/midi/sequencer.js?v=222').then(r => r.text()),
-  fetch('./src/core/score.js?v=222').then(r => r.text()),
-  fetch('./src/main.js?v=222').then(r => r.text())
+  fetch('./src/midi/smf.js?v=223').then(r => r.text()),
+  fetch('./src/midi/sequencer.js?v=223').then(r => r.text()),
+  fetch('./src/core/score.js?v=223').then(r => r.text()),
+  fetch('./src/main.js?v=223').then(r => r.text())
 ]);
 ok('v132 : index de notes partagé par import et lecture',
   v132ScoreSource.includes('beginNoteCache')
@@ -8325,13 +8327,13 @@ ok('v132 : index de notes partagé par import et lecture',
 
 
 // --- v133 : Beethoven en fixture de démonstration ---------------------------
-const v133MainSource = await fetch('./src/main.js?v=222').then(r => r.text());
+const v133MainSource = await fetch('./src/main.js?v=223').then(r => r.text());
 let v133BeethovenBytes = null;
 let v133BeethovenScore = null;
 if (FAST) {
   skip('fixture Beethoven (1256 notes, lourd)');
 } else {
-  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=222');
+  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=223');
   ok('fixture Beethoven servie en HTTP', v133BeethovenResponse.ok,
     v133BeethovenResponse.status);
   v133BeethovenBytes = new Uint8Array(await v133BeethovenResponse.arrayBuffer());
@@ -8431,8 +8433,8 @@ if (FAST) {
 }
 
 const [v135SmfSource, v135ArcSource] = await Promise.all([
-  fetch('./src/midi/smf.js?v=222').then(r => r.text()),
-  fetch('./src/midi/arcDetection.js?v=222').then(r => r.text())
+  fetch('./src/midi/smf.js?v=223').then(r => r.text()),
+  fetch('./src/midi/arcDetection.js?v=223').then(r => r.text())
 ]);
 ok('v135 : arcs avant les notes, fins snappées, recherche par cases occupées',
   v135SmfSource.includes('applyArcs(score, conductor.noteEvents')
@@ -8502,8 +8504,8 @@ if (FAST) {
 }
 
 const [v135CoreArcSource, v135ScoreSource] = await Promise.all([
-  fetch('./src/core/arcs.js?v=222').then(r => r.text()),
-  fetch('./src/core/score.js?v=222').then(r => r.text())
+  fetch('./src/core/arcs.js?v=223').then(r => r.text()),
+  fetch('./src/core/score.js?v=223').then(r => r.text())
 ]);
 ok('v135 : arcs reconstruits dans la spec du score et ancrés sur les temps',
   v135ArcSource.includes('_rank: [n, -anchor, -coverage, -(B - A), A]')
@@ -8765,7 +8767,7 @@ let v140Bytes = null;
 if (FAST) {
   skip('v152 : fixture Beethoven violon/SOE (lourd)');
 } else {
-  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=222');
+  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=223');
   ok('v152 : fixture Beethoven servie en HTTP', v140FixtureResponse.ok,
     v140FixtureResponse.status);
   v140Bytes = new Uint8Array(await v140FixtureResponse.arrayBuffer());
@@ -8884,8 +8886,8 @@ if (FAST) {
 
 }
 
-const v140MixerSource = await fetch('./src/interaction/mixer.js?v=222').then(r => r.text());
-const v140SmfSource = await fetch('./src/midi/smf.js?v=222').then(r => r.text());
+const v140MixerSource = await fetch('./src/interaction/mixer.js?v=223').then(r => r.text());
+const v140SmfSource = await fetch('./src/midi/smf.js?v=223').then(r => r.text());
 ok('v152 : mixer et import recentrent la piste quand le son change',
   v140MixerSource.includes('reflowTrackRegister(score, track.id)')
   && v140SmfSource.includes('reflowTrackRegister(score, track.id, items)')
@@ -9181,7 +9183,7 @@ const v170Portrait = buildPrintPages(v170PdfSvg, {
 ok('v170 : le portrait inverse les dimensions A4',
   near(v170Portrait.widthMm, 210, 0.1) && near(v170Portrait.heightMm, 297, 0.1),
   [v170Portrait.widthMm, v170Portrait.heightMm]);
-const v170PdfSource = await fetch('./src/render/pdfprint.js?v=222').then(r => r.text());
+const v170PdfSource = await fetch('./src/render/pdfprint.js?v=223').then(r => r.text());
 const v170NativePrint = window.print;
 let v170PrintCalls = 0;
 window.print = () => { v170PrintCalls++; };
@@ -9248,13 +9250,13 @@ ok('v171 : couleurs propres conservées pour les arcs et la SOE',
   v171Colors.span === 'rgb(237, 32, 36)'
   && v171Colors.arc === 'rgb(37, 99, 235)',
   v171Colors);
-const v171CssSource = await fetch('./styles.css?v=222').then(r => r.text());
+const v171CssSource = await fetch('./styles.css?v=223').then(r => r.text());
 v171ColorPrint.container.remove();
 v171ColorSvg.remove();
 v171Style.remove();
 
 // --- v172 : import/export MIDI ---------------------------------------------
-const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=222').then(r => r.text());
+const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=223').then(r => r.text());
 
 const v172Score = createScore(69);
 const v172PianoA = addNote(v172Score, 69, 0);
@@ -9316,8 +9318,8 @@ ok('v172 : réimport du .mid exporté retrouve hauteurs et beats de lecture',
     expected: v172Expected.map(e => [e.midi, e.start]) });
 
 // --- v204 : La central par piste, registre entendu sans déplacement --------
-const v204ScoreSource = await fetch('./src/core/score.js?v=222').then(r => r.text());
-const v204MixerSource = await fetch('./src/interaction/mixer.js?v=222').then(r => r.text());
+const v204ScoreSource = await fetch('./src/core/score.js?v=223').then(r => r.text());
+const v204MixerSource = await fetch('./src/interaction/mixer.js?v=223').then(r => r.text());
 
 ok('v204 : le cœur et le mixer exposent le réglage de La central',
   v204ScoreSource.includes('export function setTrackCentralLa')
@@ -9918,10 +9920,10 @@ function v209Events(score) {
     trackId: e.trackId
   }));
 }
-const v209ScoreSource = await fetch('./src/core/score.js?v=222').then(r => r.text());
-const v209SeqSource = await fetch('./src/midi/sequencer.js?v=222').then(r => r.text());
-const v209MainSource = await fetch('./src/main.js?v=222').then(r => r.text());
-const v209CssSource = await fetch('./styles.css?v=222').then(r => r.text());
+const v209ScoreSource = await fetch('./src/core/score.js?v=223').then(r => r.text());
+const v209SeqSource = await fetch('./src/midi/sequencer.js?v=223').then(r => r.text());
+const v209MainSource = await fetch('./src/main.js?v=223').then(r => r.text());
+const v209CssSource = await fetch('./styles.css?v=223').then(r => r.text());
 ok('v209 : swing partagé entre le cœur et le séquenceur',
   v209ScoreSource.includes('export function clampSwing')
   && v209ScoreSource.includes('export function swingBeat')
@@ -10591,7 +10593,7 @@ ok('v218 : deuxième suite du cas rapporté cadrée comme la référence',
   v218CaseBSpan);
 
 // Le déplacement groupé au clavier passe bien par le même cadrage.
-const v218EditorSource = await (await fetch('./src/interaction/editor.js?v=222')).text();
+const v218EditorSource = await (await fetch('./src/interaction/editor.js?v=223')).text();
 ok('v218 : déplacement groupé au clavier utilise ensureOctaveSpan',
   v218EditorSource.includes("if (moved.octaveShift > 0) ensureOctaveSpan(score, beat, 'down');")
   && v218EditorSource.includes("else ensureOctaveSpan(score, beat, 'up');")
@@ -11098,7 +11100,7 @@ ok('popup arc : déclencheur unique avec ARIA, panneau hidden hors flux',
   && /<button id="arc-tool"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"[^>]*aria-controls="arc-menu"[^>]*>⌒ Arc ▾<\/button>/
     .test(indexSource)
   && /<span id="arc-menu" class="io-popup arc-menu"[^>]*hidden>/.test(indexSource)
-  && indexSource.includes('styles.css?v=222')
+  && indexSource.includes('styles.css?v=223')
   && !mainSource.includes('arcMenu.hidden = !(editor.arcTool'),
   indexSource.slice(indexSource.indexOf('arc-menu-wrap') - 12, indexSource.indexOf('arc-menu-wrap') + 320));
 ok('popup arc : ouverture à la demande, Échap / clic extérieur / exclusion Import-Export',
@@ -11225,6 +11227,144 @@ ok('v222 : triolets snapped exacts et attaques binaires distinctes préservées'
   && v222Arcs.every(a => a.division === 3 || (Number.isInteger(a.startBeat)
     && Number.isInteger(a.endBeat))),
   { errors: v222SnapErrors });
+
+// --- v223 : divisions binaires + régénération des arcs à l'édition ----------
+ok('v223 : subdivisionFromOnsets ne choisit que 2, 4 ou 8 (jamais 6)',
+  subdivisionFromOnsets([{ num: 1, den: 3 }, { num: 2, den: 3 }]) === 2
+  && subdivisionFromOnsets([{ num: 1, den: 2 }, { num: 4, den: 3 }]) === 2
+  && subdivisionFromOnsets([{ num: 1, den: 3 }, { num: 1, den: 2 },
+    { num: 5, den: 3 }]) === 2
+  && subdivisionFromOnsets([{ num: 1, den: 6 }, { num: 1, den: 2 }]) === 2
+  && subdivisionFromOnsets([{ num: 1, den: 4 }, { num: 3, den: 2 }]) === 4
+  && subdivisionFromOnsets([{ num: 1, den: 8 }, { num: 1, den: 2 }]) === 8,
+  { triplet: subdivisionFromOnsets([{ num: 1, den: 3 }, { num: 2, den: 3 }]),
+    mixte: subdivisionFromOnsets([{ num: 1, den: 2 }, { num: 4, den: 3 }]) });
+
+const v223EditSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+v223EditSvg.setAttribute('width', String(VIEW.width));
+v223EditSvg.setAttribute('height', String(VIEW.height));
+document.body.appendChild(v223EditSvg);
+const v223EditScore = createScore(69);
+setMeasure(v223EditScore, 0, 4, 6);
+const v223Manual = createArc(v223EditScore, {
+  startBeat: 0, endBeat: 1, division: 3, orientation: 'e'
+});
+for (const b of [7, 7 + 1 / 3, 7 + 2 / 3, 8, 8 + 1 / 3, 8 + 2 / 3]) {
+  addNote(v223EditScore, 69, b);
+}
+const v223NoteBeats = v223EditScore.notes.map(n => n.beat);
+const v223EditRenderer = createRenderer(v223EditSvg);
+const v223EditEditor = createEditor({
+  svg: v223EditSvg, renderer: v223EditRenderer, score: v223EditScore
+});
+v223EditRenderer.render(v223EditScore);
+function v223ClickSub(pid) {
+  const node = v223EditSvg.querySelector('[data-measure-role="subdivision"]');
+  const box = node.getBBox();
+  const pt = v223EditSvg.createSVGPoint();
+  pt.x = box.x + box.width / 2;
+  pt.y = box.y + box.height / 2;
+  const c = pt.matrixTransform(v223EditSvg.getScreenCTM());
+  node.dispatchEvent(new PointerEvent('pointerdown', {
+    clientX: c.x, clientY: c.y, button: 0, buttons: 1,
+    bubbles: true, cancelable: true, pointerId: pid
+  }));
+  node.dispatchEvent(new PointerEvent('pointerup', {
+    clientX: c.x, clientY: c.y, button: 0, buttons: 0,
+    bubbles: true, cancelable: true, pointerId: pid
+  }));
+}
+v223ClickSub(101);
+v223ClickSub(101);
+const v223Input = v223EditSvg.querySelector('foreignObject input');
+if (v223Input) {
+  v223Input.value = '2';
+  v223Input.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Enter', bubbles: true, cancelable: true
+  }));
+}
+const v223Added = v223EditScore.arcs.filter(a => a.id !== v223Manual.id);
+ok('v223 : éditer la subdivision à 2 régénère les arcs /3 sans bouger les notes ni l’arc manuel',
+  !!v223Input
+  && v223EditScore.measures[0].subdivision === 2
+  && v223Added.length === 2
+  && v223Added.every(a => a.division === 3)
+  && v223Added.map(a => [a.startBeat, a.endBeat]).join('|')
+    === '7,8|8,9'
+  && v223EditScore.arcs.some(a => a.id === v223Manual.id)
+  && v223EditScore.notes.map(n => n.beat).join(',') === v223NoteBeats.join(','),
+  { sub: v223EditScore.measures[0].subdivision,
+    added: v223Added.map(a => [a.startBeat, a.endBeat, a.division]),
+    arcs: v223EditScore.arcs.length });
+ok('v223 : aucune note empilée après régénération',
+  new Set(v223EditScore.notes.map(n => Math.round(n.beat * 1e6))).size
+    === v223NoteBeats.length,
+  v223EditScore.notes.map(n => n.beat));
+const v223Again = regenerateRegionArcs(v223EditScore, 0, Infinity);
+ok('v223 : régénération idempotente',
+  v223Again.length === 0 && v223EditScore.arcs.length === 3,
+  { again: v223Again.length, arcs: v223EditScore.arcs.length });
+v223EditEditor.undo();
+ok('v223 : un seul undo restaure la mesure et les arcs ajoutés',
+  v223EditScore.measures[0].subdivision === 6
+  && v223EditScore.arcs.length === 1
+  && v223EditScore.arcs[0].id === v223Manual.id
+  && v223EditScore.notes.map(n => n.beat).join(',') === v223NoteBeats.join(','),
+  { sub: v223EditScore.measures[0].subdivision,
+    arcs: v223EditScore.arcs.map(a => [a.startBeat, a.endBeat, a.division]) });
+
+if (!FAST) {
+  // Kurt Milestones : 4/4 + triolets, anciennement importé en 4/6 sans arcs.
+  const v223KurtB64 = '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';
+  const v223KurtBytes = Uint8Array.from(atob(v223KurtB64), c => c.charCodeAt(0));
+  const v223KurtConductor = parseSmf(v223KurtBytes);
+  const v223KurtScore = createScore(69);
+  const v223KurtImport = importSmf(v223KurtScore, v223KurtBytes);
+  const v223KurtRaw = v223KurtImport.midiNotes;
+  const v223KurtSnapped = v223KurtImport.scoreNotes;
+  const v223KurtArcs = v223KurtScore.arcs;
+  const v223KurtOnHalf = b => Math.abs(b * 2 - Math.round(b * 2)) < 1e-9;
+  const v223KurtRawBeats = v223KurtRaw.map(n => n.beat);
+  const v223KurtGridBeats = [...new Set(v223KurtRawBeats.map(b => Math.floor(b + 1e-9)))]
+    .filter(k => v223KurtRawBeats
+      .filter(b => Math.floor(b + 1e-9) === k).every(v223KurtOnHalf));
+  const v223KurtViolations = v223KurtGridBeats.filter(k =>
+    v223KurtArcs.some(a => a.startBeat < k + 1 - 1e-9
+      && a.endBeat > k + 1e-9));
+  const v223KurtUncovered = v223KurtRawBeats.filter(b => !v223KurtOnHalf(b)
+    && !v223KurtArcs.some(a => a.startBeat - 1e-6 <= b
+      && b <= a.endBeat + 1e-6));
+  const v223KurtCells = new Map();
+  const v223KurtChords = new Map();
+  for (let i = 0; i < v223KurtRaw.length; i++) {
+    const snapped = Math.round(v223KurtSnapped[i].beat * 1e6);
+    const raw = Math.round(v223KurtRaw[i].beat * 1e6);
+    if (!v223KurtCells.has(snapped)) v223KurtCells.set(snapped, new Set());
+    v223KurtCells.get(snapped).add(raw);
+    v223KurtChords.set(raw, (v223KurtChords.get(raw) ?? 0) + 1);
+  }
+  const v223KurtStacks = [...v223KurtCells.values()].filter(s => s.size > 1).length;
+  const v223KurtChordList = [...v223KurtChords]
+    .filter(([, c]) => c > 1).map(([b, c]) => [b / 1e6, c]);
+  ok('v223 : Kurt Milestones s’importe en 4/2 avec ses 114 arcs /3',
+    v223KurtConductor.measures.every(m => m.subdivision === 2)
+    && v223KurtScore.measures.every(m => m.subdivision === 2)
+    && v223KurtRaw.length === 2155
+    && v223KurtArcs.length === 114
+    && v223KurtArcs.every(a => a.division === 3),
+    { measures: v223KurtScore.measures, notes: v223KurtRaw.length,
+      arcs: v223KurtArcs.length });
+  ok('v223 : Kurt respecte la règle générale et couvre toutes les attaques hors grille',
+    v223KurtGridBeats.length === 1109
+    && v223KurtViolations.length === 0
+    && v223KurtUncovered.length === 0,
+    { gridBeats: v223KurtGridBeats.length,
+      violations: v223KurtViolations, uncovered: v223KurtUncovered.length });
+  ok('v223 : Kurt n’empile aucune attaque distincte et garde son unique accord',
+    v223KurtStacks === 0
+    && JSON.stringify(v223KurtChordList) === JSON.stringify([[1148, 2]]),
+    { stacks: v223KurtStacks, chords: v223KurtChordList });
+}
 
 if (FAST) _log(`Mode rapide : ${fastSkipped} bloc(s) lourd(s) ignoré(s)\n`);
 const _summary = `\n${fails ? 'ÉCHEC : ' + fails + ' test(s)' : 'TOUS LES TESTS PASSENT'}\n`;

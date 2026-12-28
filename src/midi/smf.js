@@ -6,17 +6,17 @@
 
 import {
   MEASURE, flowCap, layoutInfo, octaveShiftAt, trackFlowGeometry, laForTrack
-} from '../core/geometry.js?v=222';
+} from '../core/geometry.js?v=223';
 import {
   addNote, ensureTrack, scoreSpec, setMeasure, setTempoMark, clampVelocity,
   beginNoteCache, endNoteCache, noteCacheTouch, snapToSubdivision,
   reflowTrackRegister
-} from '../core/score.js?v=222';
+} from '../core/score.js?v=223';
 import {
   placeArcsNearNotes, syncArcSegments, applyDefaultNumberOffset,
   arcStorageSpec
-} from '../core/arcs.js?v=222';
-import { detectArcs, applyArcs } from './arcDetection.js?v=222';
+} from '../core/arcs.js?v=223';
+import { detectArcs, applyArcs } from './arcDetection.js?v=223';
 
 const DEFAULT_TEMPO_MICROS = 500000;
 const DEFAULT_EXPONENT = 2; // 4/4
@@ -24,10 +24,11 @@ const BIGRAM_SUBDIVISION = 2;
 
 // La division du temps se déduit des attaques, pas de la seule signature :
 // deux attaques distinctes qui tomberaient sur la même case prouvent que la
-// grille est trop grossière. On prend le plus petit dénominateur (2…8) sur
-// lequel TOUTES les attaques de la région tombent exactement. Les rapports
-// non puissances de 2 (triolets…) restent au grid de base : ils relèveront
-// d'un arc de division, pas d'une subdivision.
+// grille est trop grossière. On ne considère que les subdivisions binaires
+// (2, 4, 8) : une mesure Bigram ne peut pas être /3, /5, /6 ou /7. Les rapports
+// non puissances de 2 (triolets…) restent hors grille : ils relèvent d'un arc
+// de division, pas d'une subdivision (v223 ; Kurt Milestones en 4/4 + triolets
+// s'importait auparavant en 4/6 sans aucun arc).
 export function subdivisionFromOnsets(onsets, fallback = BIGRAM_SUBDIVISION) {
   const fractions = (onsets ?? []).map(n =>
     Number.isFinite(n?.num) && Number.isFinite(n?.den) && n.den > 0
@@ -35,7 +36,9 @@ export function subdivisionFromOnsets(onsets, fallback = BIGRAM_SUBDIVISION) {
       : fraction(Math.round((Number(n?.beat) || 0) * 1e6), 1e6))
     .filter(f => f.den > 0);
   if (fractions.length < 2) return fallback;
-  for (let sub = Math.max(1, fallback); sub <= MEASURE.maxSubdivision; sub++) {
+  const floor = Math.max(1, fallback);
+  for (const sub of [2, 4, 8]) {
+    if (sub < floor || sub > MEASURE.maxSubdivision) continue;
     if (fractions.every(f => (f.num * sub) % f.den === 0)) return sub;
   }
   return fallback;

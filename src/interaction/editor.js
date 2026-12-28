@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY, systemTopY, spanOwner
-} from '../core/geometry.js?v=222';
+} from '../core/geometry.js?v=223';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,17 +15,18 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=222';
+} from '../core/score.js?v=223';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
   arcStorageSpec, trackArcSpec
-} from '../core/arcs.js?v=222';
+} from '../core/arcs.js?v=223';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=222';
+} from '../render/arcglyphs.js?v=223';
+import { regenerateRegionArcs } from '../midi/arcDetection.js?v=223';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -1435,9 +1436,21 @@ export function createEditor({
           else tempo?.set?.(next);
         } else {
           checkpoint();
+          const oldSub = current.subdivision;
           setMeasure(score, beat,
             role === 'beats' ? next : current.beats,
             role === 'subdivision' ? next : current.subdivision);
+          // V223 : changer la subdivision d'une mesure peut libérer des attaques
+          // hors grille (triolets importés en /6, passages en /2) ; on régénère
+          // les arcs de cette région sans toucher aux arcs ni aux notes existants.
+          if (role === 'subdivision'
+              && measureAt(score, beat).subdivision !== oldSub) {
+            const until = (score.measures ?? [])
+              .filter(m => m.beat > beat + 1e-6)
+              .map(m => m.beat)
+              .sort((a, b) => a - b)[0] ?? Infinity;
+            regenerateRegionArcs(score, beat, until);
+          }
         }
       }
       foreign.remove();

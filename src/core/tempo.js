@@ -2,7 +2,7 @@
 // seule unité du score ; le tempo ne sert qu'à la lecture. Une carte à un seul
 // repère redonne exactement l'ancienne conversion linéaire (beat * 60 / bpm).
 
-import { tempoAt, clampTempo } from './score.js?v=222';
+import { tempoAt, clampTempo } from './score.js?v=223';
 
 function clampBpm(value) {
   return clampTempo(value);
