@@ -102,6 +102,26 @@ button.active {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .arc-warning:empty { display: none; }
+/* v224 : menu « Accords », cinq qualités avec pastille colorée. */
+.chord-menu {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px;
+  min-width: 210px; padding: 8px;
+}
+.chord-menu[hidden] { display: none; }
+.chord-menu button {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
+  min-width: 34px; padding: 5px 4px; border-radius: 7px;
+  background: #f4f1e8; border-color: rgba(0,0,0,.35); color: #231F20;
+}
+.chord-menu button:hover { background: #ffffff; border-color: rgba(0,0,0,.55); }
+.chord-menu button.active {
+  background: #facc15; border-color: #1e66cc; color: #1a1400;
+  box-shadow: 0 0 0 2px #1e66cc;
+}
+.chord-pastille {
+  display: block; width: 14px; height: 14px; border: 1px solid #020202; border-radius: 1px;
+}
+.chord-label { font-size: 11px; line-height: 1; }
 #zoom-out, #zoom-in, #undo, #redo, #page-prev, #page-next, #mixer-toggle {
   min-width: 34px; padding: 7px 9px; font-size: 16px; line-height: 1;
 }
@@ -226,6 +246,10 @@ main {
 #track-labels .track-label.portrait .track-label-name { font-size: 7.5px; }
 #ghost-notes { opacity: .3; pointer-events: none; print-color-adjust: exact; }
 #ghost-notes .ghost-note use { pointer-events: none; }
+#chords .chord use { pointer-events: none; }
+#chords .chord .hit { fill: transparent; stroke: none; cursor: pointer; }
+#chords .chord.selected use { filter: drop-shadow(0 0 3px #ef4444); }
+#score.can-copy #chords .chord .hit { cursor: copy; }
 .note .hit { fill: transparent; stroke: none; cursor: pointer; }
 .note use { pointer-events: none; }
 .note.hover use { filter: drop-shadow(0 0 2px #7dd3fc); }

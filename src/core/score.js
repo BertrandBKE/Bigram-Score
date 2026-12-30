@@ -8,12 +8,13 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=223';
+} from './geometry.js?v=224';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains,
   arcStorageSpec, trackArcSpec, migrateArcFrames
-} from './arcs.js?v=223';
+} from './arcs.js?v=224';
+import { parseChords, cloneChords, syncChordIds } from './chords.js?v=224';
 
 let nextId = 1;
 
@@ -128,7 +129,7 @@ export function createScore(laMidi = 69, bpm = 120, initialSound = 'piano') {
     version: 10, layout: 'landscape', laMidi, measures: defaultMeasures(),
     tempos: defaultTempos(bpm), tracks: initialTracks(initialSound).map(t =>
       ({ ...t, laMidi })),
-    notes: [], arcs: [], octaveSpans: [], activeTrackId: 1, swing: 0
+    notes: [], arcs: [], chords: [], octaveSpans: [], activeTrackId: 1, swing: 0
   };
 }
 
@@ -196,6 +197,9 @@ export function convertScoreLayout(score, targetLayout) {
     if (Number.isFinite(note.endBeat)) {
       note.endBeat = convertLayoutBeat(note.endBeat, fromSpec, toSpec);
     }
+  }
+  for (const chord of score.chords ?? []) {
+    chord.beat = convertLayoutBeat(chord.beat, fromSpec, toSpec);
   }
   for (const span of score.octaveSpans ?? []) {
     span.startBeat = convertLayoutBeat(span.startBeat, fromSpec, toSpec);
@@ -331,7 +335,8 @@ export function trackView(score, id) {
     ...score,
     notes: cached ? cached.notes
       : (score.notes ?? []).filter(n => (n.trackId ?? 1) === trackId),
-    arcs: (score.arcs ?? []).filter(a => (a.trackId ?? 1) === trackId)
+    arcs: (score.arcs ?? []).filter(a => (a.trackId ?? 1) === trackId),
+    chords: (score.chords ?? []).filter(c => (c.trackId ?? 1) === trackId)
   };
 }
 
@@ -452,6 +457,7 @@ export function scoreMaxBeat(score, atBeat = 0) {
   let max = Math.max(0, Number(atBeat) || 0);
   for (const n of score.notes ?? []) max = Math.max(max, n.beat || 0, n.endBeat || 0);
   for (const a of score.arcs ?? []) max = Math.max(max, a.startBeat || 0, a.endBeat || 0);
+  for (const c of score.chords ?? []) max = Math.max(max, c.beat || 0);
   for (const s of score.octaveSpans ?? []) max = Math.max(max, s.startBeat || 0, s.endBeat || 0);
   return max;
 }
@@ -870,11 +876,12 @@ export function canSetTrackCentralLa(score, trackId, laMidi) {
   // n'accepte que les La de référence, ou le La courant d'un score ancien.
   if (!LA_CANDIDATES.includes(to) || (to - from) % 12 !== 0) return false;
   const delta = to - from;
-  return (score.notes ?? []).every(n => {
-    if ((n.trackId ?? 1) !== track.id) return true;
-    const midi = Number(n.midi);
+  const inRange = item => {
+    const midi = Number(item.midi);
     return !Number.isFinite(midi) || (midi + delta >= 0 && midi + delta <= 127);
-  });
+  };
+  return (score.notes ?? []).every(n => (n.trackId ?? 1) !== track.id || inRange(n))
+    && (score.chords ?? []).every(c => (c.trackId ?? 1) !== track.id || inRange(c));
 }
 
 export function setTrackCentralLa(score, trackId, laMidi) {
@@ -893,6 +900,13 @@ export function setTrackCentralLa(score, trackId, laMidi) {
     if ((n.trackId ?? 1) !== track.id) continue;
     const midi = Number(n.midi);
     if (Number.isFinite(midi)) n.midi = midi + delta;
+  }
+  // Un accord garde exactement la même rangée visuelle que la note qu'il
+  // accompagne : son MIDI suit donc le même décalage d'octaves.
+  for (const c of score.chords ?? []) {
+    if ((c.trackId ?? 1) !== track.id) continue;
+    const midi = Number(c.midi);
+    if (Number.isFinite(midi)) c.midi = midi + delta;
   }
   for (const span of score.octaveSpans ?? []) {
     if (spanOwner(span) !== track.id || !Number.isFinite(Number(span.la))) continue;
@@ -1237,6 +1251,7 @@ export function cloneScore(score) {
     activeTrackId: score.activeTrackId ?? score.tracks?.[0]?.id ?? 1,
     notes: score.notes.map(n => ({ ...n })),
     arcs: cloneArcs(score.arcs),
+    chords: cloneChords(score.chords),
     octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s })),
     swing: clampSwing(score.swing)
   };
@@ -1252,6 +1267,7 @@ export function restoreScore(target, source) {
   target.activeTrackId = source.activeTrackId ?? target.tracks[0]?.id ?? 1;
   target.notes = source.notes.map(n => ({ ...n }));
   target.arcs = parseArcs(source.arcs, target);
+  target.chords = parseChords(source.chords, target);
   // Comme à l'import : un arc dont la piste n'existe plus retombe sur une
   // piste valide, mais les arcs multi-pistes restent sur la leur après undo.
   for (const arc of target.arcs) arc.trackId = validTrackId(target, arc.trackId);
@@ -1261,6 +1277,7 @@ export function restoreScore(target, source) {
   target.swing = clampSwing(source.swing);
   nextSpanId = Math.max(nextSpanId, ...target.octaveSpans.map(s => s.id + 1), 1);
   nextId = Math.max(nextId, ...source.notes.map(n => n.id + 1), 1);
+  syncChordIds(target.chords);
 }
 
 // Les scores antérieurs à l'ancrage par piste pouvaient enregistrer un SOE sans
@@ -1297,6 +1314,8 @@ export function serialize(score) {
       Number.isFinite(velocity) && velocity !== DEFAULT_VELOCITY
         ? { ...note, velocity } : note),
     arcs: score.arcs ?? [],
+    // v224 : champ additif, omis tant qu'aucun accord n'est posé.
+    ...((score.chords ?? []).length ? { chords: cloneChords(score.chords) } : {}),
     octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s })),
     swing: clampSwing(score.swing)
   }, null, 2);
@@ -1333,6 +1352,11 @@ function migrateScoreFlow(data) {
       if (Number.isFinite(Number(seg.endBeat))) seg.endBeat = m(seg.endBeat);
       return seg;
     });
+    return r;
+  });
+  if (Array.isArray(out.chords)) out.chords = out.chords.map(c => {
+    const r = { ...c };
+    if (Number.isFinite(Number(r.beat))) r.beat = m(r.beat);
     return r;
   });
   if (Array.isArray(out.octaveSpans)) out.octaveSpans = out.octaveSpans.map(s => {
@@ -1477,6 +1501,8 @@ export function parse(json) {
     }
     if (!score.measures.length) score.measures = defaultMeasures();
   }
+  score.chords = parseChords(data.chords, score)
+    .filter(c => { if (!keepBeat(c.beat)) { truncated = true; return false; } return true; });
   inferLegacySpanTracks(score, unownedSpans);
   migrateArcFrames(score);
   return score;

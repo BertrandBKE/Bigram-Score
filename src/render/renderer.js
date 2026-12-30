@@ -6,12 +6,15 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=223';
+} from '../core/geometry.js?v=224';
 
-import { SYMBOLS } from './symbols.js?v=223';
-import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=223';
-import { arcMarkup } from './arcglyphs.js?v=223';
-import { arcStorageSpec } from '../core/arcs.js?v=223';
+import { SYMBOLS } from './symbols.js?v=224';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=224';
+import { arcMarkup } from './arcglyphs.js?v=224';
+import { arcStorageSpec } from '../core/arcs.js?v=224';
+import {
+  CHORD_DEFS, chordGlyphId, CHORD_TOTAL_WIDTH, CHORD_HALF_HEIGHT
+} from './chordglyphs.js?v=224';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -469,6 +472,7 @@ function selectedFor(selection) {
       ...[...selection.notes ?? []].map(id => `n:${id}`),
       ...[...selection.ends ?? []].map(id => `e:${id}`),
       ...[...selection.arcs ?? []].map(id => `a:${id}`),
+      ...[...selection.chords ?? []].map(id => `c:${id}`),
       ...[...selection.spans ?? []].map(id => `s:${id}`),
       ...[...selection.measures ?? []].map(beat => `m:${beat}`),
       ...[...selection.tempos ?? []].map(beat => `t:${beat}`)
@@ -735,7 +739,7 @@ function octaveSpanMarkup(span, geom, pageStep = PAGE_STEP, selected = null) {
 export function createRenderer(svg) {
   svg.setAttribute('viewBox', `0 0 ${VIEW.width} ${VIEW.height}`);
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  svg.innerHTML = `${SYMBOLS}${METAL_DEFS}
+  svg.innerHTML = `${SYMBOLS}${CHORD_DEFS}${METAL_DEFS}
     <rect id="table-surface" fill="url(#metal-blue)" x="0" y="0" width="0" height="0"/>
     <g id="page-sheets" aria-hidden="true"></g>
     <g id="grid" aria-hidden="true">${gridMarkup()}</g>
@@ -753,6 +757,7 @@ export function createRenderer(svg) {
     <g id="octave-spans"></g>
     <g id="arc-draft"></g>
     <g id="ghost-notes" aria-hidden="true"></g>
+    <g id="chords"></g>
     <g id="notes"></g>
     <g id="ends"></g>
     <rect id="marquee" class="marquee" x="0" y="0" width="0" height="0" style="display:none"/>
@@ -779,6 +784,7 @@ export function createRenderer(svg) {
   const spansLayer = svg.querySelector('#octave-spans');
   const draftLayer = svg.querySelector('#arc-draft');
   const ghostLayer = svg.querySelector('#ghost-notes');
+  const chordsLayer = svg.querySelector('#chords');
   const notesLayer = svg.querySelector('#notes');
   const endsLayer = svg.querySelector('#ends');
   const measureLayer = svg.querySelector('#measure');
@@ -882,7 +888,7 @@ export function createRenderer(svg) {
         g.classList.toggle('off-window', !keep.has(Number(g.dataset.page)));
       }
     }
-    for (const layer of [notesLayer, endsLayer]) {
+    for (const layer of [chordsLayer, notesLayer, endsLayer]) {
       for (const el of layer.children) {
         el.classList.toggle('off-window', !keep.has(Number(el.dataset.page)));
       }
@@ -900,6 +906,7 @@ export function createRenderer(svg) {
       const visible = new Set(trackIds);
       const visibleNotes = score.notes.filter(n => visible.has(n.trackId ?? 1));
       const visibleArcs = (score.arcs ?? []).filter(a => visible.has(a.trackId ?? 1));
+      const visibleChords = (score.chords ?? []).filter(c => visible.has(c.trackId ?? 1));
       const visibleSpans = (score.octaveSpans ?? [])
         .filter(s => visible.has(spanOwner(s)));
       const trackColor = id => (score.tracks ?? DEFAULT_SCORE.tracks)
@@ -924,7 +931,8 @@ export function createRenderer(svg) {
       currentScore = score;
       // Les pages suivent les pistes visibles et leur projection : en vue
       // couplée, 99 beats/page avec deux instruments ; en Partie, 165.
-      pageCount = scorePageCount({ ...score, notes: visibleNotes, arcs: visibleArcs }, 0, geom);
+      pageCount = scorePageCount({ ...score, notes: visibleNotes,
+        arcs: visibleArcs, chords: visibleChords }, 0, geom);
       // La page blanche de réserve porte elle aussi la matrice du bigram :
       // c'est un retour à la ligne, pas une page spéciale sans grille.
       const matrixPages = pageCount + 1;
@@ -933,7 +941,8 @@ export function createRenderer(svg) {
       const viewTransform = transformFor(geom);
       const pageStep = flowPageStep(geom);
       const arcOptions = { pageStep, project, spec: geom.spec, geom };
-      for (const layer of [spansLayer, arcsLayer, ghostLayer, notesLayer, endsLayer]) {
+      for (const layer of [spansLayer, arcsLayer, ghostLayer,
+        chordsLayer, notesLayer, endsLayer]) {
         setFlowTransform(layer, geom);
       }
       // Ne pas écraser le champ d'édition inline pendant une saisie.
@@ -963,6 +972,64 @@ export function createRenderer(svg) {
       spansLayer.innerHTML = visibleSpans.map(span =>
         octaveSpanMarkup(span, geom, pageStep, selected)).join('');
       ghostLayer.innerHTML = ghostNotesMarkup(score, visibleNotes, geom, project, pageStep);
+
+      // Symboles d'accords : le bord gauche du carré racine tombe exactement
+      // sur la colonne du beat, centré sur la rangée du MIDI (variante blanc /
+      // noir dérivée du La de la piste, comme pour les têtes de note).
+      const chordElements = new Map([...chordsLayer.children]
+        .filter(el => el.classList.contains('chord'))
+        .map(el => [Number(el.dataset.id), el]));
+      const seenChords = new Set();
+      for (const c of visibleChords) {
+        const { page, system, time } = project(c.beat, c.trackId ?? 1);
+        const x = noteX(time).toFixed(4);
+        const la = geom.laMidis?.[system] ?? score.laMidi;
+        const y = (noteY(c.midi, system, la, geom.systems,
+          octaveShiftAt(score.octaveSpans, c.beat, c.trackId ?? 1), geom) + page * pageStep).toFixed(4);
+        const glyph = chordGlyphId(c.quality, !isBlack(c.midi, la));
+        const cls = ['chord', selected.has(`c:${c.id}`) ? 'selected' : ''].filter(Boolean).join(' ');
+        const track = c.trackId ?? 1;
+        const transform = `translate(${x},${y})`;
+        const title = `accord ${c.quality} · ${octaveName(c.midi)} · M=${currentNumbering.numberAt(c.beat)} · `
+          + `T=${displayTime(time)}${page ? ` · page ${page + 1}` : ''}`
+          + `${(score.tracks?.length ?? 0) > 1 ? ` · piste ${track}` : ''}`;
+        let el = chordElements.get(c.id);
+        if (!el) {
+          el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+          const hit = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          hit.setAttribute('class', 'hit');
+          hit.setAttribute('x', '0');
+          hit.setAttribute('y', String(-CHORD_HALF_HEIGHT));
+          hit.setAttribute('width', String(CHORD_TOTAL_WIDTH));
+          hit.setAttribute('height', String(CHORD_HALF_HEIGHT * 2));
+          const t = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+          el.append(use, hit, t);
+          chordsLayer.appendChild(el);
+          chordElements.set(c.id, el);
+        }
+        if (el.getAttribute('class') !== cls) el.setAttribute('class', cls);
+        if (el.dataset.id !== String(c.id)) el.dataset.id = String(c.id);
+        if (el.dataset.page !== String(page)) el.dataset.page = String(page);
+        if (el.dataset.trackId !== String(track)) el.dataset.trackId = String(track);
+        if (el.getAttribute('transform') !== transform) el.setAttribute('transform', transform);
+        const use = el.firstElementChild;
+        const href = `#${glyph}`;
+        if (use && use.getAttribute('href') !== href) use.setAttribute('href', href);
+        const titleEl = el.querySelector('title');
+        if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
+        seenChords.add(c.id);
+      }
+      for (const [id, el] of chordElements) {
+        if (!seenChords.has(id)) el.remove();
+      }
+      let chordCursor = chordsLayer.firstElementChild;
+      for (const c of visibleChords) {
+        const el = chordElements.get(c.id);
+        if (!el) continue;
+        if (chordCursor !== el) chordsLayer.insertBefore(el, chordCursor);
+        else chordCursor = chordCursor.nextElementSibling;
+      }
 
       // Rendu incrémental des notes : on réconcilie par id pour éviter de
       // détruire/recréer tout le calque à chaque refresh (édition, sélection).

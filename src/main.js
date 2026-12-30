@@ -1,26 +1,27 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=223';
-import { createRenderer } from './render/renderer.js?v=223';
-import { createEditor } from './interaction/editor.js?v=223';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=223';
-import { createMixer } from './interaction/mixer.js?v=223';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=223';
-import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=223';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=224';
+import { createRenderer } from './render/renderer.js?v=224';
+import { createEditor } from './interaction/editor.js?v=224';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=224';
+import { createMixer } from './interaction/mixer.js?v=224';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=224';
+import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=224';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled, projectEndBeat,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=223';
+} from './core/geometry.js?v=224';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=223';
-import { ORIENTATIONS } from './core/arcs.js?v=223';
-import { arcIconMarkup } from './render/arcglyphs.js?v=223';
-import { printScore } from './render/pdfprint.js?v=223';
-import { createAudioEngine } from './midi/audio.js?v=223';
-import { createSequencer } from './midi/sequencer.js?v=223';
-import { importSmfProgressive } from './midi/smf.js?v=223';
-import { exportSmf } from './midi/exportsmf.js?v=223';
+} from './core/score.js?v=224';
+import { ORIENTATIONS } from './core/arcs.js?v=224';
+import { CHORD_QUALITIES } from './core/chords.js?v=224';
+import { arcIconMarkup } from './render/arcglyphs.js?v=224';
+import { printScore } from './render/pdfprint.js?v=224';
+import { createAudioEngine } from './midi/audio.js?v=224';
+import { createSequencer } from './midi/sequencer.js?v=224';
+import { importSmfProgressive } from './midi/smf.js?v=224';
+import { exportSmf } from './midi/exportsmf.js?v=224';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -248,6 +249,7 @@ function toggleIoMenu(menu) {
   const willOpen = menu.popup.hidden;
   closeIoMenus();
   setArcMenuOpen(false);
+  setChordMenuOpen(false);
   menu.popup.hidden = !willOpen;
   menu.trigger.setAttribute('aria-expanded', String(willOpen));
 }
@@ -282,20 +284,48 @@ const arcWarning = document.getElementById('arc-warning');
 function setArcMenuOpen(open, restoreFocus = false) {
   const wasOpen = !arcMenu.hidden;
   if (open) closeIoMenus();
+  if (open) setChordMenuOpen(false);
   arcMenu.hidden = !open;
   arcToolBtn.setAttribute('aria-expanded', String(open));
   if (!open && wasOpen && restoreFocus) arcToolBtn.focus();
 }
-document.addEventListener('click', event => {
-  if (!ioMenus.some(m => m.wrap.contains(event.target))
-      && !arcMenuWrap?.contains(event.target)) {
+const chordToolBtn = document.getElementById('chord-tool');
+const chordMenu = document.getElementById('chord-menu');
+const chordMenuWrap = document.getElementById('chord-menu-wrap');
+// Les cinq qualités du SVG « Chords.svg » : pastille colorée + libellé.
+for (const q of CHORD_QUALITIES) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.dataset.quality = q.id;
+  btn.setAttribute('role', 'menuitem');
+  btn.title = `Qualité ${q.label} : poser un accord ou modifier l'accord sélectionné`;
+  btn.innerHTML = `<span class="chord-pastille" style="background:${q.color}"></span>`
+    + `<span class="chord-label">${q.label}</span>`;
+  chordMenu.appendChild(btn);
+}
+function setChordMenuOpen(open, restoreFocus = false) {
+  const wasOpen = !chordMenu.hidden;
+  if (open) {
     closeIoMenus();
     setArcMenuOpen(false);
+  }
+  chordMenu.hidden = !open;
+  chordToolBtn.setAttribute('aria-expanded', String(open));
+  if (!open && wasOpen && restoreFocus) chordToolBtn.focus();
+}
+document.addEventListener('click', event => {
+  if (!ioMenus.some(m => m.wrap.contains(event.target))
+      && !arcMenuWrap?.contains(event.target)
+      && !chordMenuWrap?.contains(event.target)) {
+    closeIoMenus();
+    setArcMenuOpen(false);
+    setChordMenuOpen(false);
   }
 });
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   if (!arcMenu.hidden) setArcMenuOpen(false, true);
+  else if (!chordMenu.hidden) setChordMenuOpen(false, true);
   else closeIoMenus(true);
 });
 const zoomOutBtn = document.getElementById('zoom-out');
@@ -395,6 +425,16 @@ function syncArcMenu() {
   arcWarning.textContent = arcMessage;
 }
 
+function syncChordMenu() {
+  const selectedChord = editor.selection.chords.length
+    ? (score.chords ?? []).find(c => c.id === editor.selection.chords[0]) : null;
+  const active = selectedChord?.quality ?? editor.chordQuality;
+  for (const btn of chordMenu.querySelectorAll('button[data-quality]')) {
+    btn.classList.toggle('active', btn.dataset.quality === active);
+  }
+  chordToolBtn.classList.toggle('active', editor.chordTool);
+}
+
 function updateStatus() {
   syncSwingControl();
   if ((score.layout ?? 'landscape') !== lastLayoutId) {
@@ -477,9 +517,11 @@ function updateStatus() {
     + ` · mesure ${measureNumber} (${m.beats}/${m.subdivision})`
     + (editor.endTool ? ' · outil fin de note' : '')
     + (editor.arcTool ? ' · outil arc' : '')
+    + (editor.chordTool ? ` · outil accord ${editor.chordQuality}` : '')
     + (mixer?.mode && mixer.mode !== 'score' ? ` · vue ${mixer.mode}` : '')
     + (score.layout === 'portrait' ? ' · vue portrait' : '') + ` · v${APP_VERSION} · schéma v${VERSION}`;
   syncArcMenu();
+  syncChordMenu();
 }
 
 tempoControl = {
@@ -688,6 +730,7 @@ function toggleEndTool() {
   editor.setEndTool(on);
   endBtn.classList.toggle('active', on);
   if (on) setArcMenuOpen(false);
+  if (on) setChordMenuOpen(false);
   arcMessage = '';
   updateStatus();
 }
@@ -700,11 +743,40 @@ function toggleArcTool(fromButton = false) {
   } else {
     editor.setArcTool(true);
     endBtn.classList.remove('active');
+    setChordMenuOpen(false);
     if (fromButton) setArcMenuOpen(true);
   }
   arcMessage = '';
   updateStatus();
 }
+// v224 : le bouton « Accords » désarme l'outil et bascule le menu de qualité.
+function toggleChordMenu() {
+  const wasOpen = !chordMenu.hidden;
+  editor.setChordTool(false);
+  setArcMenuOpen(false);
+  setChordMenuOpen(!wasOpen);
+  updateStatus();
+}
+chordToolBtn.addEventListener('click', event => {
+  event.stopPropagation();
+  toggleChordMenu();
+});
+chordMenu.addEventListener('click', event => {
+  const btn = event.target.closest('button[data-quality]');
+  if (!btn) return;
+  editor.chooseChordQuality(btn.dataset.quality);
+  setChordMenuOpen(false);
+  updateStatus();
+});
+chordMenu.addEventListener('keydown', event => {
+  const items = [...chordMenu.querySelectorAll('button')];
+  const i = items.indexOf(event.target.closest('button'));
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    items[(i + step + items.length) % items.length]?.focus();
+  }
+});
 endBtn.addEventListener('click', toggleEndTool);
 arcToolBtn.addEventListener('click', () => toggleArcTool(true));
 bindToolShortcut(isEndToolKey, toggleEndTool);
@@ -903,7 +975,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=223`);
+      const response = await fetch(`${demoFixture.file}?v=224`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

@@ -17,7 +17,7 @@ import {
   flowLimit, writeLimit, systemBoundaryBeat, flowBeat, layoutSpec,
   scoreFlowSpec, trackFlowSpec, trackFlowGeometry, octavesForTrack, laForTrack,
   octaveShiftAt, PIANO_SPEC, PIANO_PORTRAIT_SPEC
-} from './geometry.js?v=223';
+} from './geometry.js?v=224';
 
 // Un score porte son layout et ses pistes ; les fonctions d'arc acceptent aussi
 // une spec explicite. Un arc ancré à sa piste (`flowFrame: 'track'`) est toujours
@@ -155,6 +155,7 @@ function flowLimitFor(score, atBeat = 0) {
     for (const n of score?.notes ?? []) max = Math.max(max, n.beat || 0, n.endBeat || 0);
   }
   for (const a of score?.arcs ?? []) max = Math.max(max, a.startBeat || 0, a.endBeat || 0);
+  for (const c of score?.chords ?? []) max = Math.max(max, c.beat || 0);
   return writeLimit(max, specFor(score));
 }
 

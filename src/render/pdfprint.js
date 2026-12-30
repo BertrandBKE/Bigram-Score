@@ -10,7 +10,7 @@ const PAGED_LAYERS = new Set([
   'subdivisions', 'page-numbers'
 ]);
 // Calques dont chaque enfant porte directement `data-page`.
-const CHILD_PAGED_LAYERS = new Set(['notes', 'ends']);
+const CHILD_PAGED_LAYERS = new Set(['chords', 'notes', 'ends']);
 // Arcs, SOE et fantômes restent en coordonnées de flux : on les copie tous et
 // la viewBox de la feuille se charge de recadrer.
 const FULL_LAYERS = new Set(['arcs', 'octave-spans', 'ghost-notes']);
@@ -20,7 +20,7 @@ const SKIPPED_LAYERS = new Set([
 ]);
 const PRINT_EXCLUDE = [
   '.arc-hit', '.arc-handle', '.arc-number-hit', '.octave-hit',
-  '.note > .hit', '.note-end > .hit', 'foreignObject'
+  '.note > .hit', '.note-end > .hit', '.chord > .hit', 'foreignObject'
 ];
 const UI_CLASSES = [
   'off-window', 'selected', 'hover', 'active', 'can-pan', 'panning', 'can-copy'

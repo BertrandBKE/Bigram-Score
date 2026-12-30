@@ -19,8 +19,8 @@ import {
   PORTRAIT_BLANC, PORTRAIT_VIEW_TRANSFORM, PORTRAIT_BOTTOM_MARGIN, PORTRAIT_BOTTOM_MARGIN_MM,
   PIANO_SPEC, PIANO_PORTRAIT_SPEC, PIANO_PORTRAIT_SYSTEMS,
   PIANO_OCTAVES, PIANO_SYSTEM_HEIGHT, REGISTER_PIANO, CURSOR_LINE,
-  systemTopY, systemShiftY, trackFlowSpec, trackFlowGeometry, spanOwner
-} from './src/core/geometry.js?v=223';
+  systemTopY, systemShiftY, trackFlowSpec, trackFlowGeometry, spanOwner, isBlack
+} from './src/core/geometry.js?v=224';
 import {
   createScore, addNote, moveNote, removeNote, cloneScore, restoreScore, serialize, parse,
   clampSwing, swingDelay, swingBeat, swingLocked,
@@ -36,47 +36,56 @@ import {
   octaveShiftAtBeat, clampNoteMidi, addOctaveSpan, removeOctaveSpan,
   resizeOctaveSpan, syncOctaveSpans, ensureOctaveSpan, systemEndBeat,
   reflowTrackRegister, LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
-} from './src/core/score.js?v=223';
-import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=223';
+} from './src/core/score.js?v=224';
+import { beatToSeconds, secondsToBeat } from './src/core/tempo.js?v=224';
 import {
   ARC, ORIENTATIONS, createArc, removeArc, arcConflict, arcContains, isAbove,
   arcDivisionPoints, arcSegments, innermostArc, activeDivisionAt,
   snapToArc, syncArcSegments, setArcOrientation, arcStorageSpec,
   defaultNumberOffset, applyDefaultNumberOffset, sameArcSystem,
   migrateArcFrames
-} from './src/core/arcs.js?v=223';
-import { createRenderer } from './src/render/renderer.js?v=223';
-import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=223';
+} from './src/core/arcs.js?v=224';
+import {
+  CHORD_QUALITIES, CHORD_COLORS, DEFAULT_CHORD_QUALITY, validChordQuality,
+  createChord, removeChord, setChordQuality, moveChord, parseChords
+} from './src/core/chords.js?v=224';
+import { createRenderer } from './src/render/renderer.js?v=224';
+import {
+  CHORD_DEFS, CHORD_SCALE, CHORD_SIDE, CHORD_HEIGHT, chordGlyphId,
+  CHORD_ROOT_SIZE, CHORD_QUALITY_SIZE, CHORD_QUALITY_X, CHORD_TOTAL_WIDTH,
+  CHORD_HALF_HEIGHT
+} from './src/render/chordglyphs.js?v=224';
+import { buildPrintPages, printScore } from './src/render/pdfprint.js?v=224';
 import {
   arcIconMarkup, arcMarkup, curveY, arcNumberBase, arcNumberPoint, arcNumberRect,
   arcSegmentSelectionGeometry, ARC_NUMBER_GAP
-} from './src/render/arcglyphs.js?v=223';
-import { createEditor } from './src/interaction/editor.js?v=223';
+} from './src/render/arcglyphs.js?v=224';
+import { createEditor } from './src/interaction/editor.js?v=224';
 import {
   createZoom, viewFor, focusCenter, BUTTON_STEP, MIN_ZOOM, MAX_ZOOM, EDIT_ZOOM
-} from './src/interaction/zoom.js?v=223';
-import { createMixer } from './src/interaction/mixer.js?v=223';
+} from './src/interaction/zoom.js?v=224';
+import { createMixer } from './src/interaction/mixer.js?v=224';
 import {
   bindPlayShortcut, isPlayKey, bindPageNavigation, isPageKey,
   bindEnterShortcut, isEnterKey,
   bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry
-} from './src/interaction/shortcuts.js?v=223';
+} from './src/interaction/shortcuts.js?v=224';
 import {
   canPickWritableJson, pickJsonFile, writeJsonToHandle, downloadJson, saveJson
-} from './src/interaction/fileSave.js?v=223';
-import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=223';
+} from './src/interaction/fileSave.js?v=224';
+import { buildEvents, createSequencer, stopBeatFor } from './src/midi/sequencer.js?v=224';
 import {
   createAudioEngine, SOUND_NAMES, soundLabel, playedMidi,
   PLAY_OCTAVE_SHIFT, PLAY_OCTAVE_SHIFTS
-} from './src/midi/audio.js?v=223';
+} from './src/midi/audio.js?v=224';
 import {
   parseSmf, tickToBeat, applyConductor, notesFromSmf, importSmf,
   importSmfProgressive, subdivisionFromOnsets
-} from './src/midi/smf.js?v=223';
+} from './src/midi/smf.js?v=224';
 import {
   detectArcs, applyArcs, regenerateRegionArcs
-} from './src/midi/arcDetection.js?v=223';
-import { exportSmf } from './src/midi/exportsmf.js?v=223';
+} from './src/midi/arcDetection.js?v=224';
+import { exportSmf } from './src/midi/exportsmf.js?v=224';
 
 const out = document.getElementById('out');
 const _params = new URLSearchParams(location.search);
@@ -924,7 +933,7 @@ const dashCenters = dashEls.map(l => (Number(l.getAttribute('y1')) + Number(l.ge
 ok('aucun tiret sur les lignes rouges de frontière',
   dashCenters.every(y => SYSTEM_RED_YS.every(red => Math.abs(y - red) > 1e-3)),
   dashCenters.filter(y => SYSTEM_RED_YS.some(red => Math.abs(y - red) <= 1e-3)).slice(0, 5));
-const cssSource = await fetch('./styles.css?v=223').then(response => response.text());
+const cssSource = await fetch('./styles.css?v=224').then(response => response.text());
 ok('tirets intermédiaires : hauteur 1,2 et trait 0,75',
   dashEls.every(l => near(Number(l.getAttribute('y2')) - Number(l.getAttribute('y1')), 1.2, 1e-3))
   && cssSource.includes('.subdiv-dash { stroke: rgba(0,0,0,.6); stroke-width: .75;'),
@@ -3761,7 +3770,7 @@ const trackedVoice = engine.noteOn(69, null, 100, 'piano', 2);
 ok('noteOn étiquette la voix avec la piste pour son bus de volume',
   trackedVoice?.trackId === 2, trackedVoice && { trackId: trackedVoice.trackId });
 engine.noteOff(69, null, trackedVoice);
-const mainSource = await fetch('./src/main.js?v=223').then(response => response.text());
+const mainSource = await fetch('./src/main.js?v=224').then(response => response.text());
 const v137BeatL = 57;
 const v137BeatP = convertLayoutBeat(v137BeatL, PIANO_SPEC, PIANO_PORTRAIT_SPEC);
 const v137Back = convertLayoutBeat(v137BeatP, PIANO_PORTRAIT_SPEC, PIANO_SPEC);
@@ -3772,14 +3781,14 @@ ok('mixer principal relié au moteur audio pour les faders',
   /createMixer\(\{[^}]*\baudio,\s*onChange/.test(mainSource),
   mainSource.slice(mainSource.indexOf('createMixer({'),
     mainSource.indexOf('createMixer({') + 120));
-const indexSource = await fetch('./index.html?v=223').then(response => response.text());
-const editorSource = await fetch('./src/interaction/editor.js?v=223').then(response => response.text());
-const geometrySource = await fetch('./src/core/geometry.js?v=223').then(response => response.text());
-const arcsSource = await fetch('./src/core/arcs.js?v=223').then(response => response.text());
+const indexSource = await fetch('./index.html?v=224').then(response => response.text());
+const editorSource = await fetch('./src/interaction/editor.js?v=224').then(response => response.text());
+const geometrySource = await fetch('./src/core/geometry.js?v=224').then(response => response.text());
+const arcsSource = await fetch('./src/core/arcs.js?v=224').then(response => response.text());
 ok('aucune confirmation d’arc dans le code',
   !mainSource.includes('window.confirm') && !editorSource.includes('window.confirm'),
   [mainSource.includes('window.confirm'), editorSource.includes('window.confirm')]);
-const arcCssSource = await fetch('./styles.css?v=223').then(response => response.text());
+const arcCssSource = await fetch('./styles.css?v=224').then(response => response.text());
 ok('icônes compactes sur fond papier contrasté, sans libellé',
   /\.arc-orient button\s*\{[^}]*background:\s*#f4f1e8/.test(arcCssSource)
   && /\.arc-orient button\s*\{[^}]*min-width:\s*36px/.test(arcCssSource)
@@ -5038,7 +5047,7 @@ const surfaceRenderer = createRenderer(surfaceSvg);
 const surfaceScore = createScore(69);
 addNote(surfaceScore, 69, 170);
 surfaceRenderer.render(surfaceScore);
-const surfaceSource = await fetch('./src/render/renderer.js?v=223').then(r => r.text());
+const surfaceSource = await fetch('./src/render/renderer.js?v=224').then(r => r.text());
 ok('surface métal : motif bleu périodique, sans filtre coûteux',
   !!surfaceSvg.querySelector('#bigram-metal #metal-blue')
   && !!surfaceSvg.querySelector('#bigram-metal #metal-sheen')
@@ -5890,8 +5899,8 @@ ok('libellés en noir, sans point ni rectangle',
     && getComputedStyle(g.querySelector('.track-label-name')).fill === 'rgb(0, 0, 0)'),
   labelGroups.map(g => g.querySelector('.track-label-name')?.outerHTML));
 const [labelRendererSource, labelMixerSource] = await Promise.all([
-  fetch('./src/render/renderer.js?v=223').then(r => r.text()),
-  fetch('./src/interaction/mixer.js?v=223').then(r => r.text())
+  fetch('./src/render/renderer.js?v=224').then(r => r.text()),
+  fetch('./src/interaction/mixer.js?v=224').then(r => r.text())
 ]);
 ok('nom de piste : 24 caractères max, deux lignes sur l’espace central',
   labelRendererSource.includes('.slice(0, 24)')
@@ -6450,7 +6459,7 @@ ok('paysage : setPage recadre la page avec le ratio de fenêtre',
   && near(frameLandscapeBox[2], VIEW.width, 1e-6)
   && near(frameLandscapeBox[3], VIEW.width * 400 / 595.28, 1e-3),
   frameLandscapeBox);
-const zoomSource = await fetch('./src/interaction/zoom.js?v=223')
+const zoomSource = await fetch('./src/interaction/zoom.js?v=224')
   .then(response => response.text());
 ok('zoom : ratio de fenêtre et alignTopY présents',
   zoomSource.includes('viewportAspect')
@@ -7405,7 +7414,7 @@ ok('v202 : triolet à cheval sur la barre conservé',
   v202TripletArcs.map(a => [a.startBeat, a.endBeat, a.division]));
 
 // --- Import du premier exemple réel (fichier monophonie simple) ------------
-const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=223');
+const fixtureResponse = await fetch('./test/fixtures/slonmsk-cuadritone-1.mid?v=224');
 ok('fixture MIDI servie en HTTP', fixtureResponse.ok, fixtureResponse.status);
 const fixtureBytes = new Uint8Array(await fixtureResponse.arrayBuffer());
 const fixtureConductor = parseSmf(fixtureBytes);
@@ -7493,7 +7502,7 @@ fixtureRenderer.render(fixtureScore);
 ok('rendu de la fixture : 430 têtes visibles',
   fixtureSvg.querySelectorAll('#notes .note').length === 430,
   fixtureSvg.querySelectorAll('#notes .note').length);
-const mainJsSource = await fetch('./src/main.js?v=223').then(r => r.text());
+const mainJsSource = await fetch('./src/main.js?v=224').then(r => r.text());
 ok('main.js câble les cinq modes démo MIDI sans bouton',
   mainJsSource.includes('DEMO_MIDI')
   && mainJsSource.includes("URLSearchParams(location.search).get('demo')")
@@ -7507,7 +7516,7 @@ ok('main.js câble les cinq modes démo MIDI sans bouton',
 if (FAST) {
   skip('fixture Cuadritone 2 (631 notes, lourd)');
 } else {
-  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=223');
+  const cu2Response = await fetch('./test/fixtures/cuadritone-2.mid?v=224');
   ok('fixture Cuadritone 2 servie en HTTP', cu2Response.ok, cu2Response.status);
   const cu2Bytes = new Uint8Array(await cu2Response.arrayBuffer());
   const cu2Conductor = parseSmf(cu2Bytes);
@@ -7570,7 +7579,7 @@ ok('subdivision bornée : triolets et attaque unique gardent la base',
   { triplet: subdivisionFromOnsets([{ beat: 1 / 3 }, { beat: 2 / 3 }]) });
 
 // --- Exemple au tempo et à l'unité différents : Acuarela do Brasil ----------
-const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=223');
+const acResponse = await fetch('./test/fixtures/acuarela-do-brasil.mid?v=224');
 ok('fixture Acuarela servie en HTTP', acResponse.ok, acResponse.status);
 const acBytes = new Uint8Array(await acResponse.arrayBuffer());
 const acConductor = parseSmf(acBytes);
@@ -7636,7 +7645,7 @@ ok('aller-retour JSON conserve les 163 notes importées',
   { count: acRoundtrip.notes.length, last: acRoundtrip.notes.at(-1) });
 
 // --- Exp Chain 1 : vrai multipiste, mesure 4/2 à 226 bpm -------------------
-const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=223');
+const exResponse = await fetch('./test/fixtures/exp-chain1.mid?v=224');
 ok('fixture Exp Chain 1 servie en HTTP', exResponse.ok, exResponse.status);
 const exBytes = new Uint8Array(await exResponse.arrayBuffer());
 const exConductor = parseSmf(exBytes);
@@ -8310,10 +8319,10 @@ ok('v132 : import progressif en lots de 500, têtes puis fins',
 
 const [v132SmfSource, v132SeqSource, v132ScoreSource, v132MainSource]
   = await Promise.all([
-  fetch('./src/midi/smf.js?v=223').then(r => r.text()),
-  fetch('./src/midi/sequencer.js?v=223').then(r => r.text()),
-  fetch('./src/core/score.js?v=223').then(r => r.text()),
-  fetch('./src/main.js?v=223').then(r => r.text())
+  fetch('./src/midi/smf.js?v=224').then(r => r.text()),
+  fetch('./src/midi/sequencer.js?v=224').then(r => r.text()),
+  fetch('./src/core/score.js?v=224').then(r => r.text()),
+  fetch('./src/main.js?v=224').then(r => r.text())
 ]);
 ok('v132 : index de notes partagé par import et lecture',
   v132ScoreSource.includes('beginNoteCache')
@@ -8327,13 +8336,13 @@ ok('v132 : index de notes partagé par import et lecture',
 
 
 // --- v133 : Beethoven en fixture de démonstration ---------------------------
-const v133MainSource = await fetch('./src/main.js?v=223').then(r => r.text());
+const v133MainSource = await fetch('./src/main.js?v=224').then(r => r.text());
 let v133BeethovenBytes = null;
 let v133BeethovenScore = null;
 if (FAST) {
   skip('fixture Beethoven (1256 notes, lourd)');
 } else {
-  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=223');
+  const v133BeethovenResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=224');
   ok('fixture Beethoven servie en HTTP', v133BeethovenResponse.ok,
     v133BeethovenResponse.status);
   v133BeethovenBytes = new Uint8Array(await v133BeethovenResponse.arrayBuffer());
@@ -8433,8 +8442,8 @@ if (FAST) {
 }
 
 const [v135SmfSource, v135ArcSource] = await Promise.all([
-  fetch('./src/midi/smf.js?v=223').then(r => r.text()),
-  fetch('./src/midi/arcDetection.js?v=223').then(r => r.text())
+  fetch('./src/midi/smf.js?v=224').then(r => r.text()),
+  fetch('./src/midi/arcDetection.js?v=224').then(r => r.text())
 ]);
 ok('v135 : arcs avant les notes, fins snappées, recherche par cases occupées',
   v135SmfSource.includes('applyArcs(score, conductor.noteEvents')
@@ -8504,8 +8513,8 @@ if (FAST) {
 }
 
 const [v135CoreArcSource, v135ScoreSource] = await Promise.all([
-  fetch('./src/core/arcs.js?v=223').then(r => r.text()),
-  fetch('./src/core/score.js?v=223').then(r => r.text())
+  fetch('./src/core/arcs.js?v=224').then(r => r.text()),
+  fetch('./src/core/score.js?v=224').then(r => r.text())
 ]);
 ok('v135 : arcs reconstruits dans la spec du score et ancrés sur les temps',
   v135ArcSource.includes('_rank: [n, -anchor, -coverage, -(B - A), A]')
@@ -8767,7 +8776,7 @@ let v140Bytes = null;
 if (FAST) {
   skip('v152 : fixture Beethoven violon/SOE (lourd)');
 } else {
-  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=223');
+  const v140FixtureResponse = await fetch('./test/fixtures/beethoven-concerto.mid?v=224');
   ok('v152 : fixture Beethoven servie en HTTP', v140FixtureResponse.ok,
     v140FixtureResponse.status);
   v140Bytes = new Uint8Array(await v140FixtureResponse.arrayBuffer());
@@ -8886,8 +8895,8 @@ if (FAST) {
 
 }
 
-const v140MixerSource = await fetch('./src/interaction/mixer.js?v=223').then(r => r.text());
-const v140SmfSource = await fetch('./src/midi/smf.js?v=223').then(r => r.text());
+const v140MixerSource = await fetch('./src/interaction/mixer.js?v=224').then(r => r.text());
+const v140SmfSource = await fetch('./src/midi/smf.js?v=224').then(r => r.text());
 ok('v152 : mixer et import recentrent la piste quand le son change',
   v140MixerSource.includes('reflowTrackRegister(score, track.id)')
   && v140SmfSource.includes('reflowTrackRegister(score, track.id, items)')
@@ -9183,7 +9192,7 @@ const v170Portrait = buildPrintPages(v170PdfSvg, {
 ok('v170 : le portrait inverse les dimensions A4',
   near(v170Portrait.widthMm, 210, 0.1) && near(v170Portrait.heightMm, 297, 0.1),
   [v170Portrait.widthMm, v170Portrait.heightMm]);
-const v170PdfSource = await fetch('./src/render/pdfprint.js?v=223').then(r => r.text());
+const v170PdfSource = await fetch('./src/render/pdfprint.js?v=224').then(r => r.text());
 const v170NativePrint = window.print;
 let v170PrintCalls = 0;
 window.print = () => { v170PrintCalls++; };
@@ -9250,13 +9259,13 @@ ok('v171 : couleurs propres conservées pour les arcs et la SOE',
   v171Colors.span === 'rgb(237, 32, 36)'
   && v171Colors.arc === 'rgb(37, 99, 235)',
   v171Colors);
-const v171CssSource = await fetch('./styles.css?v=223').then(r => r.text());
+const v171CssSource = await fetch('./styles.css?v=224').then(r => r.text());
 v171ColorPrint.container.remove();
 v171ColorSvg.remove();
 v171Style.remove();
 
 // --- v172 : import/export MIDI ---------------------------------------------
-const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=223').then(r => r.text());
+const v172ExportSource = await fetch('./src/midi/exportsmf.js?v=224').then(r => r.text());
 
 const v172Score = createScore(69);
 const v172PianoA = addNote(v172Score, 69, 0);
@@ -9318,8 +9327,8 @@ ok('v172 : réimport du .mid exporté retrouve hauteurs et beats de lecture',
     expected: v172Expected.map(e => [e.midi, e.start]) });
 
 // --- v204 : La central par piste, registre entendu sans déplacement --------
-const v204ScoreSource = await fetch('./src/core/score.js?v=223').then(r => r.text());
-const v204MixerSource = await fetch('./src/interaction/mixer.js?v=223').then(r => r.text());
+const v204ScoreSource = await fetch('./src/core/score.js?v=224').then(r => r.text());
+const v204MixerSource = await fetch('./src/interaction/mixer.js?v=224').then(r => r.text());
 
 ok('v204 : le cœur et le mixer exposent le réglage de La central',
   v204ScoreSource.includes('export function setTrackCentralLa')
@@ -9920,10 +9929,10 @@ function v209Events(score) {
     trackId: e.trackId
   }));
 }
-const v209ScoreSource = await fetch('./src/core/score.js?v=223').then(r => r.text());
-const v209SeqSource = await fetch('./src/midi/sequencer.js?v=223').then(r => r.text());
-const v209MainSource = await fetch('./src/main.js?v=223').then(r => r.text());
-const v209CssSource = await fetch('./styles.css?v=223').then(r => r.text());
+const v209ScoreSource = await fetch('./src/core/score.js?v=224').then(r => r.text());
+const v209SeqSource = await fetch('./src/midi/sequencer.js?v=224').then(r => r.text());
+const v209MainSource = await fetch('./src/main.js?v=224').then(r => r.text());
+const v209CssSource = await fetch('./styles.css?v=224').then(r => r.text());
 ok('v209 : swing partagé entre le cœur et le séquenceur',
   v209ScoreSource.includes('export function clampSwing')
   && v209ScoreSource.includes('export function swingBeat')
@@ -10593,7 +10602,7 @@ ok('v218 : deuxième suite du cas rapporté cadrée comme la référence',
   v218CaseBSpan);
 
 // Le déplacement groupé au clavier passe bien par le même cadrage.
-const v218EditorSource = await (await fetch('./src/interaction/editor.js?v=223')).text();
+const v218EditorSource = await (await fetch('./src/interaction/editor.js?v=224')).text();
 ok('v218 : déplacement groupé au clavier utilise ensureOctaveSpan',
   v218EditorSource.includes("if (moved.octaveShift > 0) ensureOctaveSpan(score, beat, 'down');")
   && v218EditorSource.includes("else ensureOctaveSpan(score, beat, 'up');")
@@ -11100,7 +11109,7 @@ ok('popup arc : déclencheur unique avec ARIA, panneau hidden hors flux',
   && /<button id="arc-tool"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"[^>]*aria-controls="arc-menu"[^>]*>⌒ Arc ▾<\/button>/
     .test(indexSource)
   && /<span id="arc-menu" class="io-popup arc-menu"[^>]*hidden>/.test(indexSource)
-  && indexSource.includes('styles.css?v=223')
+  && indexSource.includes('styles.css?v=224')
   && !mainSource.includes('arcMenu.hidden = !(editor.arcTool'),
   indexSource.slice(indexSource.indexOf('arc-menu-wrap') - 12, indexSource.indexOf('arc-menu-wrap') + 320));
 ok('popup arc : ouverture à la demande, Échap / clic extérieur / exclusion Import-Export',
@@ -11364,6 +11373,438 @@ if (!FAST) {
     v223KurtStacks === 0
     && JSON.stringify(v223KurtChordList) === JSON.stringify([[1148, 2]]),
     { stacks: v223KurtStacks, chords: v223KurtChordList });
+}
+
+// --- v224 : symboles d'accords visuels ------------------------------------
+const v224RendererSource = await fetch('./src/render/renderer.js?v=224').then(r => r.text());
+const v224PdfSource = await fetch('./src/render/pdfprint.js?v=224').then(r => r.text());
+const v224MixerSource = await fetch('./src/interaction/mixer.js?v=224').then(r => r.text());
+const v224ChordsSource = await fetch('./src/core/chords.js?v=224').then(r => r.text());
+const v224GlyphsSource = await fetch('./src/render/chordglyphs.js?v=224').then(r => r.text());
+ok('v224 : bouton « Accords ▾ » avec popup ARIA et cinq qualités colorées',
+  /<span id="chord-menu-wrap" class="io-menu chord-menu-wrap">/.test(indexSource)
+  && /<button id="chord-tool"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"[^>]*aria-controls="chord-menu"[^>]*>Accords ▾<\/button>/
+    .test(indexSource)
+  && /<span id="chord-menu" class="io-popup chord-menu"[^>]*hidden>/.test(indexSource)
+  && indexSource.includes('styles.css?v=224')
+  && mainSource.includes("import { CHORD_QUALITIES } from './core/chords.js?v=224'")
+  && mainSource.includes("btn.dataset.quality = q.id")
+  && mainSource.includes('function setChordMenuOpen(open, restoreFocus = false)')
+  && mainSource.includes('editor.chooseChordQuality(btn.dataset.quality)')
+  && mainSource.includes('function toggleChordMenu()')
+  && mainSource.includes('setChordMenuOpen(false)')
+  && mainSource.includes('&& !chordMenuWrap?.contains(event.target)'),
+  indexSource.slice(indexSource.indexOf('chord-menu-wrap') - 12,
+    indexSource.indexOf('chord-menu-wrap') + 300));
+ok('v224 : qualité cochée dans le menu, statut et exclusion mutuelle des popups',
+  mainSource.includes('function syncChordMenu()')
+  && mainSource.includes('btn.classList.toggle(\'active\', btn.dataset.quality === active)')
+  && mainSource.includes("(editor.chordTool ? ` · outil accord ${editor.chordQuality}` : '')")
+  && mainSource.includes('if (open) setChordMenuOpen(false);')
+  && mainSource.includes('setChordMenuOpen(!wasOpen)')
+  && mainSource.includes('else if (!chordMenu.hidden) setChordMenuOpen(false, true);')
+  && arcCssSource.includes('.chord-menu')
+  && arcCssSource.includes('.chord-pastille'));
+ok('v224 : cinq qualités, couleurs exactes et validation',
+  CHORD_QUALITIES.map(q => [q.id, q.label, q.color]).join('|')
+    === 'sus,sus,#a3a3a3|dim,dim,#39b54a|-,-,#2dbcee|10,10,#f47920|11,11,#d53e96'
+  && CHORD_COLORS['11'] === '#d53e96' && DEFAULT_CHORD_QUALITY === 'sus'
+  && CHORD_QUALITIES.every(q => validChordQuality(q.id) === q.id)
+  && validChordQuality('maj7') === null && validChordQuality(null) === null,
+  CHORD_QUALITIES);
+ok('v224 : 10 glyphes (5 qualités × blanc/noir) extraits de Chords.svg',
+  (CHORD_DEFS.match(/<g id="chord-[^"]+"/g) ?? []).length === 10
+  && CHORD_QUALITIES.every(q => CHORD_DEFS.includes(`id="${chordGlyphId(q.id, true)}"`)
+    && CHORD_DEFS.includes(`id="${chordGlyphId(q.id, false)}"`)
+    && CHORD_DEFS.includes(`fill="${q.color}"`))
+  && near(CHORD_SIDE, GRID.beat / 4)
+  && near(CHORD_SCALE, CHORD_SIDE / 5.613)
+  && near(CHORD_ROOT_SIZE, CHORD_SIDE)
+  && near(CHORD_QUALITY_SIZE, CHORD_SIDE)
+  && near(CHORD_QUALITY_X, CHORD_SIDE)
+  && near(CHORD_TOTAL_WIDTH, 2 * CHORD_SIDE)
+  && near(CHORD_HEIGHT, CHORD_SIDE)
+  && near(CHORD_HALF_HEIGHT, CHORD_SIDE / 2)
+  && v224GlyphsSource.includes('<g id="chord-sus-white"'),
+  (CHORD_DEFS.match(/<g id="chord-[^"]+"/g) ?? []).length);
+ok('v224 : calque #chords sous #notes, defs injectés, sélection c:<id>',
+  v224RendererSource.includes('${SYMBOLS}${CHORD_DEFS}${METAL_DEFS}')
+  && v224RendererSource.indexOf('<g id="chords"></g>') > v224RendererSource.indexOf('<g id="ghost-notes"')
+  && v224RendererSource.indexOf('<g id="chords"></g>') < v224RendererSource.indexOf('<g id="notes"></g>')
+  && v224RendererSource.includes("...[...selection.chords ?? []].map(id => `c:${id}`)")
+  && v224PdfSource.includes("new Set(['chords', 'notes', 'ends'])")
+  && v224PdfSource.includes("'.chord > .hit'")
+  && v224MixerSource.includes("score.chords = (score.chords ?? []).filter(c => (c.trackId ?? 1) !== track.id)"),
+  [v224RendererSource.includes('<g id="chords"></g>'),
+    v224PdfSource.includes("new Set(['chords', 'notes', 'ends'])")]);
+
+// Modèle additif : snapping, sérialisation, clone/restore, layout, piste.
+{
+  const s = createScore(69);
+  setMeasure(s, 0, 4, 4);
+  const c1 = createChord(s, { beat: 1.13, midi: 70, quality: 'dim', trackId: 1 });
+  ok('v224 : createChord snap la subdivision active et borne le MIDI',
+    s.chords.length === 1 && near(c1.beat, 1.25) && c1.midi === 70
+    && c1.quality === 'dim' && c1.trackId === 1 && c1.id >= 1, c1);
+  ok('v224 : variante racine blanc/noir dérivée du La et du rang',
+    !isBlack(69, 69) === false && isBlack(69, 69) === true
+    && isBlack(70, 69) === false && !isBlack(70, 69) === true
+    && chordGlyphId(c1.quality, !isBlack(c1.midi, 69)) === 'chord-dim-white'
+    && chordGlyphId('sus', !isBlack(69, 69)) === 'chord-sus-black',
+    [isBlack(69, 69), isBlack(70, 69)]);
+  const arc = createArc(s, { startBeat: 4, endBeat: 5, division: 3, orientation: 'e' });
+  const c2 = createChord(s, { beat: 4.36, midi: 69, quality: '11' });
+  ok('v224 : createChord suit l’arc actif (snap /3)',
+    near(c2.beat, 4 + 1 / 3), { beat: c2.beat, arc: arc.id });
+  moveChord(s, c2.id, { beat: 4.7, midi: 81 });
+  ok('v224 : moveChord respecte l’arc et le registre',
+    near(c2.beat, 4 + 2 / 3) && near(c2.midi, 81) && c2.quality === '11', c2);
+  setChordQuality(s, c1.id, '10');
+  ok('v224 : setChordQuality / removeChord',
+    s.chords.find(c => c.id === c1.id).quality === '10'
+    && removeChord(s, c1.id) === true && s.chords.length === 1
+    && removeChord(s, 9999) === false, s.chords);
+  const saved = serialize(s);
+  const loaded = parse(saved);
+  ok('v224 : sérialisation et réimport des accords (schéma v10 inchangé)',
+    saved.includes('"chords"') && loaded.version === 10
+    && loaded.chords.length === 1 && loaded.chords[0].quality === '11'
+    && near(loaded.chords[0].beat, c2.beat) && loaded.chords[0].midi === c2.midi,
+    JSON.stringify(loaded.chords));
+  const emptyJson = serialize(createScore(69));
+  ok('v224 : JSON sans accord inchangé, compatible avec les scores antérieurs',
+    !emptyJson.includes('"chords"') && parse(emptyJson).chords.length === 0,
+    emptyJson.slice(0, 80));
+  const cloned = cloneScore(s);
+  cloned.chords[0].quality = '-';
+  ok('v224 : cloneScore copie les accords indépendamment',
+    cloned.chords.length === 1 && cloned.chords[0].quality === '-'
+    && s.chords[0].quality === '11');
+  restoreScore(s, cloned);
+  ok('v224 : restoreScore restaure les accords',
+    s.chords.length === 1 && s.chords[0].quality === '-' && s.chords[0].id === c2.id,
+    s.chords);
+  ok('v224 : scoreMaxBeat et scoreLimit incluent les accords',
+    scoreMaxBeat(s) >= c2.beat && scoreLimit(s, c2.beat) >= c2.beat,
+    { max: scoreMaxBeat(s), limit: scoreLimit(s, c2.beat), beat: c2.beat });
+  const beforeLa = canSetTrackCentralLa(s, 1, 57);
+  setTrackCentralLa(s, 1, 57);
+  ok('v224 : setTrackCentralLa transpose les accords de la piste',
+    beforeLa && s.chords[0].midi === c2.midi - 12,
+    { before: c2.midi, after: s.chords[0].midi });
+  const converted = parse(serialize(s));
+  convertScoreLayout(converted, 'portrait');
+  ok('v224 : convertScoreLayout convertit aussi les beats d’accords',
+    near(converted.chords[0].beat,
+      convertLayoutBeat(c2.beat, LAYOUTS.landscape, LAYOUTS.portrait)),
+    { src: c2.beat, dst: converted.chords[0].beat });
+  const imported = parseChords([
+    { id: 7, trackId: 1, beat: 2.1, midi: 70, quality: 'dim' },
+    { id: 7, trackId: 1, beat: 3.2, midi: 69, quality: 'bogus' },
+    { beat: -1, midi: 70, quality: '10' }
+  ], createScore(69));
+  ok('v224 : parseChords écarte les qualités invalides, déduplique les ids et snap',
+    imported.length === 1 && imported[0].id === 7
+    && near(imported[0].beat, 2) && imported[0].quality === 'dim', imported);
+  const multi = addTrack(s, 'Piano 2', 'piano');
+  const otherChord = createChord(s, { beat: 6, midi: 72, quality: 'sus', trackId: multi.id });
+  ok('v224 : trackView ne renvoie que les accords de la piste',
+    trackView(s, 1).chords.every(c => c.trackId === 1)
+    && trackView(s, multi.id).chords.length === 1
+    && trackView(s, multi.id).chords[0].id === otherChord.id,
+    [trackView(s, 1).chords.length, trackView(s, multi.id).chords.length]);
+}
+
+// Rendu : alignement exact, variante blanc/noir, hit, sélection, pages, impression.
+{
+  const s = createScore(69);
+  const nWhite = addNote(s, 70, 1);
+  const nBlack = addNote(s, 69, 2);
+  const cWhite = createChord(s, { beat: 1, midi: 70, quality: 'dim' });
+  const cBlack = createChord(s, { beat: 2, midi: 69, quality: 'sus' });
+  const cPage2 = createChord(s, { beat: 161, midi: 69, quality: '11' });
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', String(VIEW.width));
+  svg.setAttribute('height', String(VIEW.height));
+  document.body.appendChild(svg);
+  const renderer = createRenderer(svg);
+  renderer.render(s, { chords: [cWhite.id] });
+  const layer = svg.querySelector('#chords');
+  const defs = svg.querySelector('#bigram-chord-symbols');
+  ok('v224 : defs et calque #chords présents dans le SVG rendu',
+    !!layer && !!defs && defs.querySelectorAll(':scope > g').length === 10
+    && svg.querySelector('#ghost-notes').nextElementSibling === layer
+    && layer.nextElementSibling.id === 'notes');
+  const elWhite = layer.querySelector(`.chord[data-id="${cWhite.id}"]`);
+  const elBlack = layer.querySelector(`.chord[data-id="${cBlack.id}"]`);
+  const elPage2 = layer.querySelector(`.chord[data-id="${cPage2.id}"]`);
+  const note1 = svg.querySelector(`#notes .note[data-id="${nWhite.id}"]`);
+  const note2 = svg.querySelector(`#notes .note[data-id="${nBlack.id}"]`);
+  ok('v224 : use Blanc/Noir, sélection, hit rect et ancrage exact sur la note',
+    elWhite?.querySelector('use')?.getAttribute('href') === '#chord-dim-white'
+    && elBlack?.querySelector('use')?.getAttribute('href') === '#chord-sus-black'
+    && elWhite.classList.contains('selected')
+    && !elBlack.classList.contains('selected')
+    && near(Number(elWhite.querySelector('.hit').getAttribute('x')), 0)
+    && near(Number(elWhite.querySelector('.hit').getAttribute('y')), -CHORD_HALF_HEIGHT)
+    && near(Number(elWhite.querySelector('.hit').getAttribute('width')), CHORD_TOTAL_WIDTH)
+    && near(Number(elWhite.querySelector('.hit').getAttribute('height')), 2 * CHORD_HALF_HEIGHT)
+    && elWhite.getAttribute('transform') === note1.getAttribute('transform')
+    && elBlack.getAttribute('transform') === note2.getAttribute('transform'),
+    [elWhite?.getAttribute('transform'), note1.getAttribute('transform'),
+      elWhite?.querySelector('use')?.getAttribute('href')]);
+  ok('v224 : accord sur page 2 marqué data-page et décalé de PAGE_STEP',
+    elPage2?.dataset.page === '1'
+    && near(Number(elPage2.dataset.trackId), 1)
+    && elPage2.querySelector('use')?.getAttribute('href') === '#chord-11-black',
+    elPage2 && { page: elPage2.dataset.page, transform: elPage2.getAttribute('transform') });
+  // Normalisation géométrique des 10 glyphes : deux carrés identiques de côté
+  // CHORD_SIDE, racine à x=0 et qualité à x=CHORD_SIDE, centre vertical à y=0.
+  const probe = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  svg.appendChild(probe);
+  const relBox = (el, ref) => {
+    const m = ref.getCTM().inverse().multiply(el.getCTM());
+    const b = el.getBBox();
+    const pts = [[b.x, b.y], [b.x + b.width, b.y],
+      [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]
+      .map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys),
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys) };
+  };
+  const glyphBoxes = [];
+  for (const q of CHORD_QUALITIES) {
+    for (const white of [true, false]) {
+      const g = defs.querySelector(`#${chordGlyphId(q.id, white)}`).cloneNode(true);
+      g.removeAttribute('id');
+      probe.appendChild(g);
+      const all = relBox(g, probe);
+      // Le carré racine = remplissage (rect) + contour (path).
+      const merge = (a, b) => {
+        const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+        return { x, y,
+          width: Math.max(a.x + a.width, b.x + b.width) - x,
+          height: Math.max(a.y + a.height, b.y + b.height) - y };
+      };
+      const root = merge(relBox(g.children[0], probe), relBox(g.children[1], probe));
+      const qual = relBox(g.children[2], probe);
+      glyphBoxes.push({ id: q.id, white, all, root, qual });
+      g.remove();
+    }
+  }
+  probe.remove();
+  const square = (b, x0) => near(b.x, x0, 0.02)
+    && near(b.y + b.height / 2, 0, 0.02)
+    && near(b.width, CHORD_SIDE, 0.02) && near(b.height, CHORD_SIDE, 0.02);
+  ok('v224 : les 10 glyphes sont la somme de deux carrés identiques (sbdv en x/2)',
+    glyphBoxes.length === 10
+    && glyphBoxes.every(b => square(b.root, 0) && square(b.qual, CHORD_SIDE)
+      && near(b.all.x, 0, 0.02) && near(b.all.width, CHORD_TOTAL_WIDTH, 0.02)
+      && near(b.all.height, CHORD_HEIGHT, 0.02)),
+    glyphBoxes);
+  const pages = buildPrintPages(svg, {
+    pageCount: renderer.pageCount, pageStep: PAGE_STEP,
+    width: VIEW.width, height: VIEW.height,
+    pageNumbers: false, subdivisions: false
+  });
+  const allPrinted = [...pages.container.querySelectorAll('.pdf-page')];
+  const printedChords = allPrinted.flatMap(p => [...p.querySelectorAll('#chords .chord')]);
+  ok('v224 : impression inclut les accords de chaque page et retire les zones de clic',
+    allPrinted.length >= 2 && printedChords.length === 3
+    && allPrinted[0].querySelectorAll('#chords .chord').length === 2
+    && allPrinted[1].querySelectorAll('#chords .chord').length === 1
+    && pages.container.querySelectorAll('#chords .hit').length === 0
+    && pages.container.querySelector('.pdf-defs #bigram-chord-symbols'),
+    { pages: allPrinted.length, chords: printedChords.length,
+      hits: pages.container.querySelectorAll('#chords .hit').length });
+  const track2 = addTrack(s, 'Piano 2', 'piano');
+  createChord(s, { beat: 5, midi: 70, quality: '10', trackId: track2.id });
+  renderer.render(s, null, null, { visibleTracks: [1] });
+  const onlyTrack1 = layer.querySelectorAll('.chord').length;
+  renderer.render(s, null, null, { visibleTracks: [track2.id] });
+  const onlyTrack2 = layer.querySelectorAll('.chord').length;
+  ok('v224 : les accords suivent la visibilité des pistes',
+    onlyTrack1 === 3 && onlyTrack2 === 1, { onlyTrack1, onlyTrack2 });
+  svg.remove();
+}
+
+// Interactions : pose, qualité, sélection, glisser, suppression, undo.
+{
+  const s = createScore(69);
+  const n1 = addNote(s, 69, 1);
+  const n2 = addNote(s, 76, 3);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', String(VIEW.width));
+  svg.setAttribute('height', String(VIEW.height));
+  document.body.appendChild(svg);
+  const renderer = createRenderer(svg);
+  const editor = createEditor({ svg, renderer, score: s });
+  renderer.render(s);
+  const center = (el, dx = 0, dy = 0) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2 + dx, y: r.top + r.height / 2 + dy };
+  };
+  const fire = (el, type, x, y, extra = {}) => (el ?? svg).dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true, cancelable: true, clientX: x, clientY: y,
+      button: 0, buttons: type === 'pointerup' ? 0 : 1,
+      pointerId: 71, ...extra
+    }));
+  const click = (el, dx = 0, dy = 0, extra = {}) => {
+    const p = center(el, dx, dy);
+    fire(el, 'pointerdown', p.x, p.y, extra);
+    fire(null, 'pointerup', p.x, p.y, extra);
+  };
+  const key = (k, extra = {}) => window.dispatchEvent(new KeyboardEvent('keydown', {
+    bubbles: true, cancelable: true, key: k, ...extra
+  }));
+
+  ok('v224 : choisir une qualité sans sélection arme l’outil Accords',
+    editor.chooseChordQuality('dim') === true
+    && editor.chordTool === true && editor.chordQuality === 'dim');
+  const noteEl1 = svg.querySelector(`#notes .note[data-id="${n1.id}"] .hit`);
+  const noteEl2 = svg.querySelector(`#notes .note[data-id="${n2.id}"] .hit`);
+  click(noteEl1);
+  ok('v224 : clic avec outil armé pose l’accord au beat et à la rangée de la note, sans le sélectionner',
+    s.chords.length === 1
+    && near(s.chords[0].beat, n1.beat) && s.chords[0].midi === n1.midi
+    && s.chords[0].quality === 'dim'
+    && editor.chordTool === true && editor.chordQuality === 'dim'
+    && editor.selection.chords.length === 0,
+    s.chords);
+  const chordEl1 = svg.querySelector(`#chords .chord[data-id="${s.chords[0].id}"]`);
+  const noteMark1 = svg.querySelector(`#notes .note[data-id="${n1.id}"]`).getAttribute('transform');
+  ok('v224 : bord gauche du carré racine aligné sur la colonne du beat',
+    chordEl1.getAttribute('transform') === noteMark1,
+    [chordEl1.getAttribute('transform'), noteMark1]);
+  click(noteEl2);
+  ok('v224 : outil et qualité maintenus pour les poses répétées',
+    s.chords.length === 2 && s.chords[1].quality === 'dim'
+    && near(s.chords[1].beat, n2.beat) && s.chords[1].midi === n2.midi
+    && editor.chordTool === true && editor.selection.chords.length === 0, s.chords);
+  editor.chooseChordQuality('11');
+  ok('v224 : changer de qualité après une pose ne modifie pas les accords posés',
+    s.chords.every(c => c.quality === 'dim')
+    && editor.chordTool === true && editor.chordQuality === '11', s.chords);
+  key('Escape');
+  ok('v224 : Échap désarme l’outil Accords', editor.chordTool === false);
+  editor.setArcTool(true);
+  editor.setChordTool(true);
+  ok('v224 : outil Accords et outil Arc s’excluent mutuellement',
+    editor.chordTool === true && editor.arcTool === false);
+  editor.setEndTool(true);
+  ok('v224 : outil Fin de note désarme l’outil Accords',
+    editor.chordTool === false && editor.endTool === true);
+  editor.setEndTool(false);
+
+  const cid = s.chords[0].id;
+  const hit1 = () => svg.querySelector(`#chords .chord[data-id="${cid}"] .hit`);
+  click(hit1());
+  ok('v224 : clic sur un accord le sélectionne',
+    editor.selection.chords.length === 1 && editor.selection.chords[0] === cid,
+    editor.selection);
+  ok('v224 : un accord seul n’entre pas dans le presse-papiers', editor.copy() === false);
+  editor.chooseChordQuality('11');
+  ok('v224 : le menu change la qualité de l’accord sélectionné',
+    s.chords.find(c => c.id === cid).quality === '11');
+  editor.undo();
+  ok('v224 : un seul Annuler restaure la qualité',
+    s.chords.find(c => c.id === cid).quality === 'dim');
+
+  const before = { ...s.chords.find(c => c.id === cid) };
+  const p0 = center(hit1(), 2, 0);
+  fire(hit1(), 'pointerdown', p0.x, p0.y);
+  fire(null, 'pointermove', p0.x + 18, p0.y + 12);
+  fire(null, 'pointerup', p0.x + 18, p0.y + 12);
+  const after = s.chords.find(c => c.id === cid);
+  ok('v224 : glisser l’accord déplace beat et hauteur en un seul pas',
+    after && (Math.abs(after.beat - before.beat) > 1e-9 || after.midi !== before.midi),
+    { before, after });
+  editor.undo();
+  ok('v224 : un seul Annuler restaure le glisser',
+    near(s.chords.find(c => c.id === cid).beat, before.beat)
+    && s.chords.find(c => c.id === cid).midi === before.midi);
+
+  // Flèches du clavier : beat horizontal et hauteur MIDI, avec Maj et Annuler.
+  const arrowChord = (k, extra = {}) => {
+    click(hit1());
+    key(k, extra);
+    return { ...s.chords.find(c => c.id === cid) };
+  };
+  const base = { ...s.chords.find(c => c.id === cid) };
+  const right = arrowChord('ArrowRight');
+  ok('v224 : flèche droite décale l’accord d’une subdivision',
+    near(right.beat, base.beat + 1 / measureAt(s, base.beat).subdivision)
+    && right.midi === base.midi, { base, right });
+  editor.undo();
+  const left = arrowChord('ArrowLeft');
+  ok('v224 : flèche gauche décale l’accord d’une subdivision',
+    near(left.beat, base.beat - 1 / measureAt(s, base.beat).subdivision)
+    && left.midi === base.midi, { base, left });
+  editor.undo();
+  const rightShift = arrowChord('ArrowRight', { shiftKey: true });
+  ok('v224 : Maj+flèche horizontale décale l’accord d’un temps',
+    near(rightShift.beat, base.beat + 1) && rightShift.midi === base.midi,
+    { base, rightShift });
+  editor.undo();
+  const up = arrowChord('ArrowUp');
+  ok('v224 : flèche haute monte l’accord d’un demi-ton',
+    up.midi === base.midi + 1 && near(up.beat, base.beat), { base, up });
+  editor.undo();
+  const down = arrowChord('ArrowDown');
+  ok('v224 : flèche basse descend l’accord d’un demi-ton',
+    down.midi === base.midi - 1 && near(down.beat, base.beat), { base, down });
+  editor.undo();
+  const upShift = arrowChord('ArrowUp', { shiftKey: true });
+  ok('v224 : Maj+flèche haute monte l’accord d’une octave',
+    upShift.midi === base.midi + 12 && near(upShift.beat, base.beat),
+    { base, upShift });
+  editor.undo();
+  ok('v224 : un seul Annuler restaure le déplacement aux flèches',
+    near(s.chords.find(c => c.id === cid).beat, base.beat)
+    && s.chords.find(c => c.id === cid).midi === base.midi);
+
+  click(hit1());
+  key('Delete');
+  ok('v224 : Suppr retire l’accord sélectionné', !s.chords.some(c => c.id === cid));
+  editor.undo();
+  ok('v224 : Annuler restaure l’accord supprimé', s.chords.some(c => c.id === cid));
+
+  const q = center(hit1());
+  hit1().dispatchEvent(new MouseEvent('contextmenu', {
+    bubbles: true, cancelable: true, clientX: q.x, clientY: q.y, button: 2
+  }));
+  ok('v224 : clic droit supprime l’accord', !s.chords.some(c => c.id === cid));
+  editor.undo();
+  ok('v224 : Annuler restaure après clic droit', s.chords.some(c => c.id === cid));
+
+  click(hit1());
+  click(hit1());
+  ok('v224 : double clic supprime l’accord', !s.chords.some(c => c.id === cid));
+  editor.undo();
+  ok('v224 : Annuler restaure après double clic', s.chords.some(c => c.id === cid));
+
+  click(hit1());
+  const snapBefore = s.chords.length;
+  editor.clear();
+  ok('v224 : Effacer retire notes et accords, Annuler les restaure',
+    s.notes.length === 0 && s.chords.length === 0, { notes: s.notes.length,
+      chords: s.chords.length });
+  editor.undo();
+  ok('v224 : restauration complète après Effacer',
+    s.notes.length === 2 && s.chords.length === snapBefore,
+    { notes: s.notes.length, chords: s.chords.length });
+
+  // Les accords sont purement visuels : audio, événements et MIDI inchangés.
+  const eventsWith = buildEvents(s);
+  const midiWith = exportSmf(s);
+  s.chords = [];
+  ok('v224 : les accords ne modifient ni les événements ni l’export MIDI',
+    JSON.stringify(eventsWith) === JSON.stringify(buildEvents(s))
+    && JSON.stringify(midiWith) === JSON.stringify(exportSmf(s)),
+    { events: eventsWith.length, midi: midiWith.byteLength });
+  svg.remove();
 }
 
 if (FAST) _log(`Mode rapide : ${fastSkipped} bloc(s) lourd(s) ignoré(s)\n`);

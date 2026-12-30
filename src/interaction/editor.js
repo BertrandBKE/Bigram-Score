@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY, systemTopY, spanOwner
-} from '../core/geometry.js?v=223';
+} from '../core/geometry.js?v=224';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,18 +15,20 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=223';
+} from '../core/score.js?v=224';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
   arcStorageSpec, trackArcSpec
-} from '../core/arcs.js?v=223';
+} from '../core/arcs.js?v=224';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=223';
-import { regenerateRegionArcs } from '../midi/arcDetection.js?v=223';
+} from '../render/arcglyphs.js?v=224';
+import { regenerateRegionArcs } from '../midi/arcDetection.js?v=224';
+import { createChord, removeChord, setChordQuality, moveChord, validChordQuality,
+  DEFAULT_CHORD_QUALITY } from '../core/chords.js?v=224';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -36,7 +38,8 @@ export function createEditor({
   svg, renderer, score, audio = null, zoom = null, playhead = null,
   tempo = null, view = null, onChange = () => {}
 }) {
-  // clés : n:<id> pour une tête, e:<id> pour le chevron d'une note.
+  // clés : n:<id> pour une tête, e:<id> pour le chevron d'une note,
+  // a:<id> pour un arc, c:<id> pour un symbole d'accord (v224).
   const selected = new Set();
   let hovered = null;
   let hoveredEl = null;
@@ -44,6 +47,8 @@ export function createEditor({
   let marquee = null;
   let endTool = false;
   let arcTool = false;
+  let chordTool = false;
+  let chordQuality = DEFAULT_CHORD_QUALITY;
   let arcDraft = null;
   let arcSettings = { division: 3, orientation: 'e' };
   let previewEnabled = true;
@@ -91,6 +96,7 @@ export function createEditor({
 
   const noteKey = id => `n:${id}`;
   const endKey = id => `e:${id}`;
+  const chordKey = id => `c:${id}`;
   const activeTrack = () => validTrackId(score, score.activeTrackId ?? 1);
   const localScore = () => trackView(score, activeTrack());
   const trackColor = id => (score.tracks ?? []).find(t => t.id === id)?.color ?? '#000000';
@@ -204,7 +210,9 @@ export function createEditor({
       .map(key => Number(key.slice(2)))
       .filter(id => prefix === 'a:'
         ? (score.arcs ?? []).some(a => a.id === id)
-        : score.notes.some(n => n.id === id));
+        : prefix === 'c:'
+          ? (score.chords ?? []).some(c => c.id === id)
+          : score.notes.some(n => n.id === id));
   }
 
   function selectOnly(key = null) {
@@ -250,6 +258,11 @@ export function createEditor({
       if (key.startsWith('a:')) {
         const arc = (score.arcs ?? []).find(a => a.id === Number(key.slice(2)));
         if (!arc || (arc.trackId ?? 1) !== track) selected.delete(key);
+        continue;
+      }
+      if (key.startsWith('c:')) {
+        const chord = (score.chords ?? []).find(c => c.id === Number(key.slice(2)));
+        if (!chord || (chord.trackId ?? 1) !== track) selected.delete(key);
         continue;
       }
       if (key.startsWith('s:')) continue;
@@ -329,6 +342,9 @@ export function createEditor({
       if (Number.isFinite(note.endBeat)) selected.add(endKey(note.id));
     }
     for (const arc of arcs) selected.add(`a:${arc.id}`);
+    for (const chord of (score.chords ?? []).filter(c => (c.trackId ?? 1) === track)) {
+      selected.add(chordKey(chord.id));
+    }
     clearHover();
     refresh();
     return notes.length;
@@ -440,6 +456,11 @@ export function createEditor({
     return el ? Number(el.dataset.endOf) : null;
   }
 
+  function chordIdAt(event) {
+    const el = event.target.closest?.('.chord');
+    return el ? Number(el.dataset.id) : null;
+  }
+
   function candidateAt(event) {
     const p = localPoint(event);
     const found = noteAtPoint(p);
@@ -490,7 +511,7 @@ export function createEditor({
   // Pan sur le vide à tout niveau de zoom : la table continue se parcourt
   // aussi à 100 % et en dessous. Hors Maj (réservé au cadre) et hors outils.
   function panArmable(event) {
-    return !event.shiftKey && !arcTool && !endTool
+    return !event.shiftKey && !arcTool && !endTool && !chordTool
       && !event.target?.closest?.('[data-measure-role]')
       && !event.target?.closest?.('[data-tempo-role="bpm"]')
       && noteIdAt(event) == null && endIdAt(event) == null && !arcTargetAt(event);
@@ -516,7 +537,12 @@ export function createEditor({
     const role = info?.role;
     const noteId = info?.noteId;
     const endId = info?.endId;
+    const chordId = info?.chordId;
     const onArc = !!info?.onArc;
+
+    // Avec l'outil Accords armé, le premier appui a déjà posé le symbole :
+    // le second ne doit ni l'annuler ni créer une note à la place.
+    if (info?.chordTool) { refresh(); return; }
 
     cancelTransient(event);
     // Annule TOUTES les mutations des deux appuis (arc, chevron, etc.).
@@ -525,10 +551,18 @@ export function createEditor({
       while (undos-- > 0) undo();
       arcTool = !!info.arcTool;
       endTool = !!info.endTool;
+      chordTool = !!info.chordTool;
       selected.clear();
       for (const key of info.selection) selected.add(key);
     }
 
+    if (chordId != null && (score.chords ?? []).some(c => c.id === chordId)) {
+      checkpoint();
+      removeChord(score, chordId);
+      selected.delete(chordKey(chordId));
+      refresh();
+      return;
+    }
     if (role || onArc) { refresh(); return; }
     if (endId != null) {
       // Double clic sur un chevron : retirer uniquement ce chevron, jamais la
@@ -739,6 +773,24 @@ export function createEditor({
       beat: note.beat,
       system,
       trackId: note.trackId ?? activeTrack()
+    };
+  }
+
+  function chordDragOrigin(chord) {
+    const { page, system, time } = project(chord.beat, chord.trackId ?? activeTrack());
+    const g = geometry();
+    return {
+      pointerX: 0,
+      pointerY: 0,
+      x: noteX(time),
+      y: noteY(chord.midi, system,
+        g.laMidis?.[system] ?? score.laMidi, g.systems,
+        octaveShiftAtBeat(score, chord.beat, chord.trackId ?? activeTrack()), g)
+        + page * flowPageStep(g),
+      midi: chord.midi,
+      beat: chord.beat,
+      system,
+      trackId: chord.trackId ?? activeTrack()
     };
   }
 
@@ -1588,6 +1640,7 @@ export function createEditor({
     const arcTarget = arcTargetAt(event);
     const arcId = arcTarget?.id ?? null;
     const spanTarget = spanTargetAt(event);
+    const chordId = chordIdAt(event);
     // La piste cliquée devient la seule éditable. Les autres restent visibles
     // mais aucun geste ne les touchera.
     if (noteId != null) {
@@ -1596,21 +1649,23 @@ export function createEditor({
       activateTrack(score.notes.find(n => n.id === endId)?.trackId ?? activeTrack());
     } else if (arcId != null) {
       activateTrack((score.arcs ?? []).find(a => a.id === arcId)?.trackId ?? activeTrack());
+    } else if (chordId != null) {
+      activateTrack((score.chords ?? []).find(c => c.id === chordId)?.trackId ?? activeTrack());
     }
 
     pressMoved = false;
     const p = localPoint(event);
     // Cliquer dans le système d'un instrument le rend éditable, même sur le
     // vide : c'est la ligne qui désigne la piste en vue couplée.
-    if (noteId == null && endId == null && arcId == null) {
+    if (noteId == null && endId == null && arcId == null && chordId == null) {
       activateTrack(trackAtY(flowLocalY(p.y)));
     }
     const role = event.target?.closest?.('[data-measure-role]')?.dataset.measureRole ?? null;
     const info = {
       x: p.x, y: p.y, time: performance.now(), pointerId: event.pointerId,
       undoDepth: undoStack.length,
-      selection: [...selected], arcTool, endTool,
-      role, noteId, endId, spanId: spanTarget?.id ?? null, onArc: !!arcTarget
+      selection: [...selected], arcTool, endTool, chordTool,
+      role, noteId, endId, arcId, chordId, spanId: spanTarget?.id ?? null, onArc: !!arcTarget
     };
     // Un double clic est deux appuis courts au même endroit. On refuse le cas
     // où les deux appuis visent deux éléments DIFFÉRENTS (ex. shift-clic rapide
@@ -1621,11 +1676,14 @@ export function createEditor({
       && pendingDouble.noteId === noteId
       && pendingDouble.endId === endId
       && pendingDouble.arcId === arcId
+      && pendingDouble.chordId === chordId
       && pendingDouble.spanId === (spanTarget?.id ?? null);
     const firstHadTarget = !!(pendingDouble && (
       pendingDouble.noteId != null || pendingDouble.endId != null
-      || pendingDouble.arcId != null || pendingDouble.spanId != null));
-    const thisHasTarget = noteId != null || endId != null || arcId != null || spanTarget != null;
+      || pendingDouble.arcId != null || pendingDouble.chordId != null
+      || pendingDouble.spanId != null));
+    const thisHasTarget = noteId != null || endId != null || arcId != null
+      || chordId != null || spanTarget != null;
     const differentElements = firstHadTarget && thisHasTarget && !sameTarget;
     if (pendingDouble && !pendingDouble.moved
         && event.pointerId === pendingDouble.pointerId && sameSpot(pendingDouble, event)
@@ -1675,6 +1733,27 @@ export function createEditor({
       return;
     }
 
+    // Outil « accords » : un clic pose le symbole de la qualité active, le
+    // bord gauche du carré racine aligné sur la colonne du beat/subdivision,
+    // centré sur la rangée de hauteur pointée. L'outil reste armé ; cliquer un
+    // accord existant le sélectionne / le déplace normalement.
+    if (chordTool && chordId == null) {
+      event.preventDefault();
+      const candidate = candidateAt(event);
+      if (!candidate) return;
+      checkpoint();
+      createChord(score, {
+        beat: candidate.beat, midi: candidate.midi,
+        quality: chordQuality, trackId: candidate.trackId
+      });
+      // Le symbole posé n'est PAS sélectionné : choisir ensuite une autre
+      // qualité arme l'outil pour le prochain accord sans modifier celui-ci.
+      selected.clear();
+      clearHover();
+      refresh();
+      return;
+    }
+
     // Outil « fin de note » : le > se pose sur un point vide de la ligne.
     // Toutes les cibles déjà présentes (note, chevron, arc, plage) et les
     // gestes de sélection (Maj, Alt) restent disponibles : activer l'outil ne
@@ -1682,7 +1761,7 @@ export function createEditor({
     if (endTool) {
       event.preventDefault();
       const selectableHit = noteId != null || endId != null || arcId != null
-        || spanTarget != null || event.shiftKey || altActive(event);
+        || chordId != null || spanTarget != null || event.shiftKey || altActive(event);
       if (!selectableHit) {
         const endCandidate = candidateAt(event);
         if (!endCandidate) return;
@@ -1718,6 +1797,7 @@ export function createEditor({
       event.preventDefault();
       if (arcId != null) { toggleKey(`a:${arcId}`); refresh(); return; }
       if (spanTarget) { toggleKey(`s:${spanTarget.id}`); refresh(); return; }
+      if (chordId != null) { toggleKey(chordKey(chordId)); refresh(); return; }
       if (noteId != null) { toggleKey(noteKey(noteId)); refresh(); return; }
       if (endId != null) { toggleKey(endKey(endId)); refresh(); return; }
       // Maj+glisser sur le vide : cadre de sélection.
@@ -1787,6 +1867,17 @@ export function createEditor({
             .map(n => ({ id: n.id, beat: n.beat, endBeat: n.endBeat })),
           numberOffset: { ...(seg.numberOffset ?? { x: 0, y: 0 }) }
         }
+      };
+    } else if (chordId != null) {
+      const chord = (score.chords ?? []).find(c => c.id === chordId);
+      if (!chord) return;
+      if (!selected.has(chordKey(chordId))) selectOnly(chordKey(chordId));
+      const origin = chordDragOrigin(chord);
+      origin.pointerX = p.x;
+      origin.pointerY = p.y;
+      drag = {
+        kind: 'chord', id: chordId, origin, axis: null, checkpointed: false,
+        subdivision: measureAt(score, chord.beat).subdivision
       };
     } else if (noteId != null) {
       const note = score.notes.find(n => n.id === noteId);
@@ -2153,6 +2244,18 @@ export function createEditor({
       return;
     }
 
+    if (drag.kind === 'chord') {
+      const chord = (score.chords ?? []).find(c => c.id === drag.id);
+      if (!chord) return;
+      const moved = candidateFromDrag(p, event);
+      if (!moved) return;
+      if (Math.abs(moved.beat - chord.beat) < 1e-9 && moved.midi === chord.midi) return;
+      if (!drag.checkpointed) { checkpoint(); drag.checkpointed = true; }
+      moveChord(score, chord.id, { beat: moved.beat, midi: moved.midi });
+      refresh();
+      return;
+    }
+
     const moved = candidateFromDrag(p, event);
     if (!moved) return;
     const current = score.notes.find(n => n.id === drag.id);
@@ -2338,6 +2441,16 @@ export function createEditor({
         for (const arc of (score.arcs ?? []).filter(a => (a.trackId ?? 1) === track)) {
           if (arcHitsBox(arc, x1, y1, x2, y2)) selected.add(`a:${arc.id}`);
         }
+        const cg = geometry();
+        for (const chord of (score.chords ?? []).filter(c => (c.trackId ?? 1) === track)) {
+          const { page, system, time } = project(chord.beat, chord.trackId ?? 1);
+          const shift = page * flowPageStep();
+          if (inside(noteX(time), noteY(chord.midi, system,
+            cg.laMidis?.[system] ?? score.laMidi, cg.systems,
+            octaveShiftAtBeat(score, chord.beat, chord.trackId ?? 1), cg) + shift)) {
+            selected.add(chordKey(chord.id));
+          }
+        }
         // Les BPM sont globaux : le cadre les prend tous, quelle que soit la
         // piste active, à l'exception du repère initial répété en tête de page.
         for (const beat of tempoMarksInBox(x1, y1, x2, y2)) {
@@ -2371,6 +2484,7 @@ export function createEditor({
 
   svg.addEventListener('contextmenu', event => {
     event.preventDefault();
+    pendingDouble = null; secondOfDouble = false;
     // Sur certains systèmes Ctrl+clic ouvre aussi ce menu : ce n'est pas une
     // demande de suppression, seulement le geste de placement de la PP.
     if (ppHandled && (event.ctrlKey || event.metaKey)) {
@@ -2402,6 +2516,14 @@ export function createEditor({
       refresh();
       return;
     }
+    const chordId = chordIdAt(event);
+    if (chordId != null) {
+      checkpoint();
+      removeChord(score, chordId);
+      selected.delete(chordKey(chordId));
+      refresh();
+      return;
+    }
     const noteId = noteIdAt(event);
     if (noteId == null) return;
     const note = score.notes.find(n => n.id === noteId);
@@ -2422,6 +2544,7 @@ export function createEditor({
     redoStack.push(cloneScore(score));
     restoreScore(score, undoStack.pop());
     selected.clear(); clearHover();
+    pendingDouble = null; secondOfDouble = false;
     refresh();
   }
 
@@ -2430,18 +2553,53 @@ export function createEditor({
     undoStack.push(cloneScore(score));
     restoreScore(score, redoStack.pop());
     selected.clear(); clearHover();
+    pendingDouble = null; secondOfDouble = false;
     refresh();
   }
 
   function clear() {
     if (!score.notes.length && !(score.arcs ?? []).length
-        && !(score.octaveSpans ?? []).length) return;
+        && !(score.chords ?? []).length && !(score.octaveSpans ?? []).length) return;
     checkpoint();
     score.notes.length = 0;
     score.arcs = [];
+    score.chords = [];
     score.octaveSpans = [];
     selected.clear(); clearHover();
     refresh();
+  }
+
+  function setChordTool(enabled) {
+    chordTool = !!enabled;
+    if (chordTool) {
+      arcTool = false;
+      endTool = false;
+      arcDraft = null;
+      renderer.setArcDraft(null);
+      renderer.setCursor(null);
+    }
+  }
+
+  // Qualité choisie dans le menu « Accords » : modifie l'accord sélectionné en
+  // un pas d'annulation, ou arme l'outil pour les poses suivantes.
+  function chooseChordQuality(quality) {
+    const q = validChordQuality(quality);
+    if (!q) return false;
+    const ids = selectedIds('c:');
+    if (ids.length) {
+      const changed = ids.some(id =>
+        (score.chords ?? []).find(c => c.id === id)?.quality !== q);
+      if (changed) {
+        checkpoint();
+        ids.forEach(id => setChordQuality(score, id, q));
+      }
+      refresh();
+    } else {
+      chordQuality = q;
+      setChordTool(true);
+      refresh();
+    }
+    return true;
   }
 
   // État Alt indépendant des raccourcis : les éditeurs de test partagent la
@@ -2537,6 +2695,13 @@ export function createEditor({
       refresh();
       return;
     }
+    // Échap désarme l'outil Accords (comme le clic sur le bouton Accords).
+    if (event.key === 'Escape' && chordTool && !event.repeat) {
+      event.preventDefault();
+      setChordTool(false);
+      refresh();
+      return;
+    }
     if (!altActive(event) && !event.ctrlKey && !event.metaKey && !event.shiftKey
         && !event.repeat && Object.prototype.hasOwnProperty.call(NOTE_KEY_RANK, k)) {
       event.preventDefault();
@@ -2582,13 +2747,71 @@ export function createEditor({
       const notes = selectedIds('n:');
       const ends = selectedIds('e:');
       const arcs = selectedIds('a:');
-      if (!notes.length && !ends.length && !arcs.length) return;
+      const chords = selectedIds('c:');
+      if (!notes.length && !ends.length && !arcs.length && !chords.length) return;
 
       const vertical = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
       // Maj transforme le cran vertical en octave ; le beat, lui, garde son
       // pas habituel (une subdivision, ou un temps entier avec Maj à l'horizontal).
       const verticalStep = vertical * (event.shiftKey ? 12 : 1);
       const dir = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+
+      // Accords sélectionnés : mêmes pas que les notes (↑/↓ demi-ton ou octave
+      // avec Maj, ←/→ subdivision ou temps entier avec Maj), bornés comme elles.
+      const chordTargets = (deltaMidi, deltaBeat) => {
+        const out = [];
+        for (const id of chords) {
+          const c = (score.chords ?? []).find(x => x.id === id);
+          if (!c) continue;
+          const track = c.trackId ?? activeTrack();
+          const midi = deltaMidi
+            ? clampNoteMidi(score, c.midi + deltaMidi, c.beat, track) : c.midi;
+          const beat = deltaBeat ? c.beat + deltaBeat : c.beat;
+          if (midi === c.midi && Math.abs(beat - c.beat) < 1e-9) continue;
+          out.push({ id, midi, beat });
+        }
+        return out;
+      };
+      const applyChordTargets = targets => {
+        for (const t of targets) moveChord(score, t.id, { midi: t.midi, beat: t.beat });
+      };
+      if (chords.length && !notes.length && !ends.length && !arcs.length) {
+        if (vertical) {
+          const targets = chordTargets(verticalStep, 0);
+          if (!targets.length) return;
+          checkpoint();
+          applyChordTargets(targets);
+          refresh();
+          return;
+        }
+        const first = (score.chords ?? []).find(c => c.id === chords[0]);
+        if (!first) return;
+        const track = first.trackId ?? activeTrack();
+        const sub = measureAt(score, first.beat).subdivision;
+        const arc = !event.shiftKey ? innermostArc(trackView(score, track), first.beat) : null;
+        let stepBeat;
+        if (arc) {
+          const pts = arcDivisionPoints(arc);
+          let i = pts.findIndex(p => Math.abs(p - first.beat) < 1e-6);
+          if (i < 0) i = pts.reduce((best, p, k) =>
+            Math.abs(p - first.beat) < Math.abs(pts[best] - first.beat) ? k : best, 0);
+          const next = pts[i + dir];
+          stepBeat = next == null ? 0 : next - first.beat;
+        } else {
+          const step = event.shiftKey ? 1 : 1 / sub;
+          const candidate = event.shiftKey
+            ? first.beat + dir * step
+            : Math.round((first.beat + dir * step) / step) * step;
+          stepBeat = resolveBeat(candidate, first.beat, sub,
+            editWriteLimit(candidate), geometry().spec) - first.beat;
+        }
+        const targets = chordTargets(0, stepBeat);
+        if (!targets.length) return;
+        checkpoint();
+        applyChordTargets(targets);
+        refresh();
+        return;
+      }
 
       // Sélection contenant un arc : translation rigide du groupe entier,
       // quantifiée sur la sbv de la mesure (Maj = un temps entier).
@@ -2609,6 +2832,7 @@ export function createEditor({
         if (vertical && noteOrigins?.size && !changes) return;
         if (Math.abs(deltaBeat) < 1e-9 && deltaMidi === 0) return;
         checkpoint();
+        if (chords.length) applyChordTargets(chordTargets(deltaMidi, deltaBeat));
         if (noteOrigins?.size) {
           if (changes) applyVerticalMove(changes);
           else if (!vertical) translateNoteOrigins(noteOrigins, deltaBeat, deltaMidi);
@@ -2625,9 +2849,10 @@ export function createEditor({
         // ↑/↓ changent la hauteur (un demi-ton, ou une octave avec Maj) sans
         // toucher au beat. Un chevron suit sa note porteuse.
         const changes = planVerticalMove(group, verticalStep);
-        if (!changes) return;
+        if (!changes && !chords.length) return;
         checkpoint();
-        applyVerticalMove(changes);
+        if (chords.length) applyChordTargets(chordTargets(verticalStep, 0));
+        if (changes) applyVerticalMove(changes);
         if (notes.length) clampEndBeats(score, notes);
         else clampEndBeats(score);
         refresh();
@@ -2662,8 +2887,13 @@ export function createEditor({
         return { ...o, beat: resolveBeat(candidate, o.base, o.sub,
           editWriteLimit(candidate), geometry().spec) };
       });
-      if (moved.every((item, i) => item.midi === origins[i].midi && item.beat === origins[i].beat)) return;
+      if (moved.every((item, i) => item.midi === origins[i].midi && item.beat === origins[i].beat)
+          && !chords.length) return;
       checkpoint();
+      if (chords.length) {
+        applyChordTargets(chordTargets(0, notes.length
+          ? moved[0].beat - origins[0].beat : 0));
+      }
       if (notes.length) {
         moved.forEach(item => moveNoteKeepingEnd(item.id, item.midi, item.beat));
         clampEndBeats(score, notes);
@@ -2678,16 +2908,20 @@ export function createEditor({
       const notes = selectedIds('n:');
       const ends = selectedIds('e:');
       const arcs = selectedIds('a:');
+      const chords = selectedIds('c:');
       const spans = selectedIds('s:');
       const tempoBeats = selectedTempoBeats();
-      if (!notes.length && !ends.length && !arcs.length && !spans.length && !tempoBeats.length) return;
+      if (!notes.length && !ends.length && !arcs.length && !chords.length
+          && !spans.length && !tempoBeats.length) return;
       event.preventDefault();
       checkpoint();
+      pendingDouble = null; secondOfDouble = false;
       notes.forEach(id => removeNote(score, id));
       ends.forEach(id => {
         if (score.notes.some(n => n.id === id)) setEndBeat(score, id, null);
       });
       arcs.forEach(id => removeArc(score, id));
+      chords.forEach(id => removeChord(score, id));
       spans.forEach(id => removeOctaveSpan(score, id));
       tempoBeats.forEach(beat => removeTempoMark(score, beat));
       selected.clear(); clearHover();
@@ -2730,7 +2964,7 @@ export function createEditor({
     setPreviewEnabled(enabled) { previewEnabled = !!enabled; },
     setEndTool(enabled) {
       endTool = !!enabled;
-      if (enabled) arcTool = false;
+      if (enabled) { arcTool = false; chordTool = false; }
       if (!endTool) renderer.setCursor(null);
     },
     get endTool() { return endTool; },
@@ -2738,6 +2972,7 @@ export function createEditor({
       arcTool = !!enabled;
       if (arcTool) {
         endTool = false;
+        chordTool = false;
         renderer.setCursor(null);
       }
       arcDraft = null;
@@ -2770,10 +3005,14 @@ export function createEditor({
       refresh();
       return true;
     },
+    setChordTool,
+    get chordTool() { return chordTool; },
+    get chordQuality() { return chordQuality; },
+    chooseChordQuality,
     get selection() {
       return {
         notes: selectedIds('n:'), ends: selectedIds('e:'), arcs: selectedIds('a:'),
-        tempos: selectedTempoBeats()
+        chords: selectedIds('c:'), tempos: selectedTempoBeats()
       };
     },
     copy() { return copyToClipboard(); },

@@ -1,9 +1,9 @@
 import {
   addTrack, validTrackId, trackLaMidi, reflowTrackRegister,
   LA_CANDIDATES, canSetTrackCentralLa, setTrackCentralLa
-} from '../core/score.js?v=223';
-import { layoutInfo, octaveName } from '../core/geometry.js?v=223';
-import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=223';
+} from '../core/score.js?v=224';
+import { layoutInfo, octaveName } from '../core/geometry.js?v=224';
+import { SOUND_NAMES, soundLabel } from '../midi/audio.js?v=224';
 
 // Mixer flottant : une seule grille, une seule tête. Il ne possède aucun son
 // et ne duplique aucun calque ; il pilote seulement les pistes visibles, la
@@ -298,6 +298,7 @@ export function createMixer({ svg, score, editor, sequencer, audio = null, onCha
         editor.checkpoint();
         score.notes = score.notes.filter(n => (n.trackId ?? 1) !== track.id);
         score.arcs = (score.arcs ?? []).filter(a => (a.trackId ?? 1) !== track.id);
+        score.chords = (score.chords ?? []).filter(c => (c.trackId ?? 1) !== track.id);
         score.tracks = score.tracks.filter(t => t.id !== track.id);
         if (score.activeTrackId === track.id) score.activeTrackId = allIds()[0] ?? 1;
         commit('remove');

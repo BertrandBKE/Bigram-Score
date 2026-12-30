@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bigram Score — éditeur</title>
-<link rel="stylesheet" href="styles.css?v=223">
+<link rel="stylesheet" href="styles.css?v=224">
 </head>
 <body>
 <header>
@@ -28,6 +28,11 @@
       <span id="arc-warning" class="arc-warning"></span>
     </span>
   </span>
+  <span id="chord-menu-wrap" class="io-menu chord-menu-wrap">
+    <button id="chord-tool" type="button" title="Poser un symbole d'accord (qualité visuelle)"
+      aria-haspopup="dialog" aria-expanded="false" aria-controls="chord-menu">Accords ▾</button>
+    <span id="chord-menu" class="io-popup chord-menu" role="dialog" aria-label="Qualité d'accord" hidden></span>
+  </span>
   <span class="sep"></span>
   <button id="page-prev" type="button" title="Page précédente (PageUp)">↑</button>
   <button id="page-next" type="button" title="Page suivante (PageDown)">↓</button>
@@ -41,6 +46,6 @@
 </main>
 
 <footer id="status"></footer>
-<script type="module" src="src/main.js?v=223"></script>
+<script type="module" src="src/main.js?v=224"></script>
 </body>
 </html>
