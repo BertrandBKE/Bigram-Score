@@ -66,7 +66,7 @@ export function createEditor({
   let handSuppressed = false; // après un pan, la main reste éteinte jusqu'au prochain appui
   let playheadDrag = null;    // saisie de la tête de lecture, en beats absolus
   let ppHandled = false;      // Ctrl/Cmd+clic : neutralise le contextmenu suivant
-  let clipboard = null;       // presse-papiers interne (notes + chevrons + arcs)
+  let clipboard = null;       // presse-papiers interne (notes + chevrons + arcs + accords)
   // Une seule règle pour Alt gauche et AltGr : n'importe quel état Alt exposé
   // par le navigateur (`Alt`, `AltGraph`, `AltGr` selon les moteurs). Aucun
   // test de key/code/location : `location === 2` désignerait aussi Maj droite,
@@ -1020,7 +1020,7 @@ export function createEditor({
   }
 
   // --- Copie / coupe / collage -------------------------------------------
-  function copySelection() {
+  function copySelection(withChords = true) {
     const notes = selectedIds('n:').map(id => {
       const note = score.notes.find(n => n.id === id);
       return note ? {
@@ -1033,10 +1033,19 @@ export function createEditor({
       const arc = (score.arcs ?? []).find(a => a.id === id);
       return arc ? cloneArcs([arc])[0] : null;
     }).filter(Boolean);
-    if (!notes.length && !arcs.length) return null;
+    const chords = withChords ? selectedIds('c:').map(id => {
+      const chord = (score.chords ?? []).find(c => c.id === id);
+      return chord ? {
+        id, beat: chord.beat, midi: chord.midi, quality: chord.quality
+      } : null;
+    }).filter(Boolean) : [];
+    if (!notes.length && !arcs.length && !chords.length) return null;
     return {
-      notes, arcs,
-      anchor: Math.min(...notes.map(n => n.beat), ...arcs.map(a => a.startBeat))
+      notes, arcs, chords,
+      anchor: Math.min(
+        ...notes.map(n => n.beat),
+        ...arcs.map(a => a.startBeat),
+        ...chords.map(c => c.beat))
     };
   }
 
@@ -1073,6 +1082,16 @@ export function createEditor({
       } else delete note.endBeat;
       noteIds.set(item.id, note.id);
       keys.push(noteKey(note.id));
+    }
+
+    const chordIds = new Map();
+    for (const item of data.chords ?? []) {
+      const chord = createChord(score, {
+        beat: wrapBeat(item.beat + delta),
+        midi: item.midi, quality: item.quality, trackId: activeTrack()
+      });
+      chordIds.set(item.id, chord.id);
+      keys.push(chordKey(chord.id));
     }
 
     const created = data.arcs.map(item => {
@@ -1153,7 +1172,7 @@ export function createEditor({
     }
     clampEndBeats(score, noteIds.values());
     delete score.__pasting;
-    return { noteIds, arcIds, keys };
+    return { noteIds, chordIds, arcIds, keys };
   }
 
   function copyToClipboard() {
@@ -1177,6 +1196,7 @@ export function createEditor({
     if (!data) return false;
     checkpoint();
     for (const id of selectedIds('n:')) removeNote(score, id);
+    for (const id of selectedIds('c:')) removeChord(score, id);
     for (const id of selectedIds('a:')) removeArc(score, id);
     selected.clear();
     clearHover();
@@ -1188,7 +1208,9 @@ export function createEditor({
   // Alt+glisser : on duplique le groupe sélectionné sur place, puis on
   // réutilise le glisser rigide existant pour déplacer uniquement les copies.
   function duplicateForAltDrag() {
-    const data = copySelection();
+    // La copie par Alt+glisser reste limitée aux notes et aux arcs : les
+    // accords sélectionnés ne suivent pas le glisser de groupe.
+    const data = copySelection(false);
     if (!data) return null;
     checkpoint();
     const result = pasteData(data, data.anchor, false, true);

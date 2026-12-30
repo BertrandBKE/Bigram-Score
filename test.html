@@ -11704,7 +11704,75 @@ ok('v224 : calque #chords sous #notes, defs injectés, sélection c:<id>',
   ok('v224 : clic sur un accord le sélectionne',
     editor.selection.chords.length === 1 && editor.selection.chords[0] === cid,
     editor.selection);
-  ok('v224 : un accord seul n’entre pas dans le presse-papiers', editor.copy() === false);
+  const clipChord = { ...s.chords.find(c => c.id === cid) };
+  const chordCount0 = s.chords.length;
+  ok('v224 : un accord seul entre dans le presse-papiers', editor.copy() === true);
+  ok('v224 : coller un accord crée une copie au beat cible et la sélectionne',
+    editor.paste(clipChord.beat + 4) === true
+    && s.chords.length === chordCount0 + 1
+    && s.chords.some(c => c.id !== cid && near(c.beat, clipChord.beat + 4)
+      && c.midi === clipChord.midi && c.quality === clipChord.quality)
+    && editor.selection.chords.length === 1
+    && editor.selection.chords[0] !== cid,
+    s.chords);
+  editor.undo();
+  ok('v224 : un seul Annuler retire l’accord collé',
+    s.chords.length === chordCount0
+    && !s.chords.some(c => c.id !== cid && near(c.beat, clipChord.beat + 4)),
+    s.chords);
+
+  click(hit1());
+  ok('v224 : couper un accord le retire en un seul pas',
+    editor.cut() === true && !s.chords.some(c => c.id === cid)
+    && editor.selection.chords.length === 0, s.chords);
+  ok('v224 : coller après coupe restaure l’accord au beat cible',
+    editor.paste(clipChord.beat + 6) === true
+    && s.chords.length === chordCount0
+    && s.chords.some(c => c.id !== cid && near(c.beat, clipChord.beat + 6)
+      && c.midi === clipChord.midi && c.quality === clipChord.quality)
+    && editor.selection.chords.length === 1, s.chords);
+  editor.undo();
+  editor.undo();
+  ok('v224 : deux Annuler restaurent l’accord coupé avec son identifiant',
+    s.chords.length === chordCount0 && s.chords.some(c => c.id === cid), s.chords);
+
+  // Copie de plusieurs accords : écarts relatifs, hauteur et qualité.
+  editor.clearSelection();
+  click(hit1());
+  const hit2 = () => svg.querySelector(`#chords .chord[data-id="${s.chords[1].id}"] .hit`);
+  click(hit2(), 0, 0, { shiftKey: true });
+  const pair = s.chords.map(c => ({ ...c }));
+  ok('v224 : deux accords sélectionnés peuvent être copiés',
+    editor.selection.chords.length === 2 && editor.copy() === true,
+    editor.selection);
+  editor.paste(20);
+  const pasted = s.chords.filter(c => c.beat >= 19);
+  ok('v224 : copier/coller deux accords préserve l’écart relatif et la qualité',
+    pasted.length === 2
+    && near(pasted[0].beat - pasted[1].beat, pair[0].beat - pair[1].beat)
+    && pasted.every((c, i) => c.midi === pair[i].midi && c.quality === pair[i].quality),
+    { pair, pasted });
+  editor.undo();
+
+  // Raccourcis clavier Ctrl+C / Ctrl+V / Ctrl+X sur un accord.
+  editor.clearSelection();
+  click(hit1());
+  key('c', { ctrlKey: true });
+  key('v', { ctrlKey: true });
+  ok('v224 : Ctrl+C puis Ctrl+V duplique l’accord sélectionné',
+    s.chords.length === chordCount0 + 1 && editor.selection.chords.length === 1
+    && editor.selection.chords[0] !== cid, s.chords);
+  editor.undo();
+  click(hit1());
+  key('x', { ctrlKey: true });
+  ok('v224 : Ctrl+X coupe l’accord sélectionné', !s.chords.some(c => c.id === cid), s.chords);
+  key('v', { ctrlKey: true });
+  ok('v224 : Ctrl+V colle l’accord coupé',
+    s.chords.length === chordCount0 && editor.selection.chords.length === 1, s.chords);
+  editor.undo();
+  editor.undo();
+
+  click(hit1());
   editor.chooseChordQuality('11');
   ok('v224 : le menu change la qualité de l’accord sélectionné',
     s.chords.find(c => c.id === cid).quality === '11');
