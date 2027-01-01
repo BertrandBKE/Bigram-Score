@@ -102,11 +102,23 @@ button.active {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .arc-warning:empty { display: none; }
-/* v224 : menu « Accords », cinq qualités avec pastille colorée. */
+/* v224 : menu « Accords », cinq qualités avec pastille colorée.
+   v226 : palette flottante déplaçable, persistante pendant la saisie. */
 .chord-menu {
+  position: fixed; z-index: 60;
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px;
   min-width: 210px; padding: 8px;
+  box-shadow: 0 14px 32px rgba(0,0,0,.55);
 }
+.chord-menu.dragging { cursor: grabbing; user-select: none; }
+.chord-menu-handle {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2px 4px 5px; border-bottom: 1px solid rgba(255,255,255,.18);
+  color: #e7edf7; font-size: 11px; letter-spacing: .04em;
+  cursor: grab; user-select: none; touch-action: none;
+}
+.chord-menu-handle::after { content: '⠿'; opacity: .7; font-size: 13px; }
 .chord-menu[hidden] { display: none; }
 .chord-menu button {
   display: inline-flex; flex-direction: column; align-items: center; gap: 4px;

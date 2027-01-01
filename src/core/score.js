@@ -8,17 +8,17 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=225';
+} from './geometry.js?v=226';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains,
   arcStorageSpec, trackArcSpec, migrateArcFrames
-} from './arcs.js?v=225';
-import { parseChords, cloneChords, syncChordIds } from './chords.js?v=225';
+} from './arcs.js?v=226';
+import { parseChords, cloneChords, syncChordIds } from './chords.js?v=226';
 import {
   cleanText, parseComments, cloneComments, syncCommentIds,
   convertCommentPosition, scoreTextPages, TEXT_LIMITS
-} from './texts.js?v=225';
+} from './texts.js?v=226';
 
 let nextId = 1;
 

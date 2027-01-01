@@ -6,19 +6,19 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=225';
+} from '../core/geometry.js?v=226';
 
-import { SYMBOLS } from './symbols.js?v=225';
-import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=225';
-import { arcMarkup } from './arcglyphs.js?v=225';
-import { arcStorageSpec } from '../core/arcs.js?v=225';
+import { SYMBOLS } from './symbols.js?v=226';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=226';
+import { arcMarkup } from './arcglyphs.js?v=226';
+import { arcStorageSpec } from '../core/arcs.js?v=226';
 import {
   CHORD_DEFS, chordGlyphId, CHORD_TOTAL_WIDTH, CHORD_HALF_HEIGHT
-} from './chordglyphs.js?v=225';
+} from './chordglyphs.js?v=226';
 import {
   TITLE_Y, AUTHOR_Y, COMMENT_LINE, COMMENT_MARGIN,
   cleanText, escapeXml, commentLines, commentBlockSize, textRightEdge
-} from '../core/texts.js?v=225';
+} from '../core/texts.js?v=226';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;

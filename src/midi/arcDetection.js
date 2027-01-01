@@ -16,11 +16,11 @@
 import {
   ARC, validDivision, arcConflict, createArc, syncArcSegments,
   placeArcsNearNotes, arcStorageSpec, applyDefaultNumberOffset
-} from '../core/arcs.js?v=225';
-import { measureAt, measureStartBeat } from '../core/score.js?v=225';
+} from '../core/arcs.js?v=226';
+import { measureAt, measureStartBeat } from '../core/score.js?v=226';
 import {
   layoutInfo, trackFlowGeometry, laForTrack, octaveShiftAt
-} from '../core/geometry.js?v=225';
+} from '../core/geometry.js?v=226';
 
 const EPS = 1e-9;
 const MAX_WIDTH = 8; // fenêtre maximale, en temps Bigram

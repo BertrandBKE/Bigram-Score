@@ -1,28 +1,28 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=225';
-import { createRenderer } from './render/renderer.js?v=225';
-import { createEditor } from './interaction/editor.js?v=225';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=225';
-import { createMixer } from './interaction/mixer.js?v=225';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=225';
-import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=225';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=226';
+import { createRenderer } from './render/renderer.js?v=226';
+import { createEditor } from './interaction/editor.js?v=226';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=226';
+import { createMixer } from './interaction/mixer.js?v=226';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=226';
+import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=226';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled, projectEndBeat,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=225';
+} from './core/geometry.js?v=226';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=225';
-import { ORIENTATIONS } from './core/arcs.js?v=225';
-import { CHORD_QUALITIES } from './core/chords.js?v=225';
-import { cleanText, setTextMeta, TEXT_LIMITS } from './core/texts.js?v=225';
-import { arcIconMarkup } from './render/arcglyphs.js?v=225';
-import { printScore } from './render/pdfprint.js?v=225';
-import { createAudioEngine } from './midi/audio.js?v=225';
-import { createSequencer } from './midi/sequencer.js?v=225';
-import { importSmfProgressive } from './midi/smf.js?v=225';
-import { exportSmf } from './midi/exportsmf.js?v=225';
+} from './core/score.js?v=226';
+import { ORIENTATIONS } from './core/arcs.js?v=226';
+import { CHORD_QUALITIES } from './core/chords.js?v=226';
+import { cleanText, setTextMeta, TEXT_LIMITS } from './core/texts.js?v=226';
+import { arcIconMarkup } from './render/arcglyphs.js?v=226';
+import { printScore } from './render/pdfprint.js?v=226';
+import { createAudioEngine } from './midi/audio.js?v=226';
+import { createSequencer } from './midi/sequencer.js?v=226';
+import { importSmfProgressive } from './midi/smf.js?v=226';
+import { exportSmf } from './midi/exportsmf.js?v=226';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -358,6 +358,12 @@ function setArcMenuOpen(open, restoreFocus = false) {
 const chordToolBtn = document.getElementById('chord-tool');
 const chordMenu = document.getElementById('chord-menu');
 const chordMenuWrap = document.getElementById('chord-menu-wrap');
+// v226 : en-tête de préhension de la palette flottante.
+const chordPaletteHandle = document.createElement('span');
+chordPaletteHandle.className = 'chord-menu-handle';
+chordPaletteHandle.title = 'Glisser la palette pour la déplacer';
+chordPaletteHandle.textContent = 'Accords';
+chordMenu.prepend(chordPaletteHandle);
 // Les cinq qualités du SVG « Chords.svg » : pastille colorée + libellé.
 for (const q of CHORD_QUALITIES) {
   const btn = document.createElement('button');
@@ -369,6 +375,25 @@ for (const q of CHORD_QUALITIES) {
     + `<span class="chord-label">${q.label}</span>`;
   chordMenu.appendChild(btn);
 }
+let chordPaletteMoved = false;
+let chordPaletteDrag = null;
+function positionChordPalette() {
+  const r = chordToolBtn.getBoundingClientRect();
+  const w = chordMenu.offsetWidth || 210;
+  const h = chordMenu.offsetHeight || 90;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+  const below = r.bottom + 4;
+  const top = below + h <= window.innerHeight - 8
+    ? below : Math.max(8, r.top - h - 4);
+  chordMenu.style.left = `${left}px`;
+  chordMenu.style.top = `${top}px`;
+}
+function clampChordPalette() {
+  if (!chordPaletteMoved) { positionChordPalette(); return; }
+  const r = chordMenu.getBoundingClientRect();
+  chordMenu.style.left = `${Math.max(8, Math.min(window.innerWidth - r.width - 8, r.left))}px`;
+  chordMenu.style.top = `${Math.max(8, Math.min(window.innerHeight - r.height - 8, r.top))}px`;
+}
 function setChordMenuOpen(open, restoreFocus = false) {
   const wasOpen = !chordMenu.hidden;
   if (open) {
@@ -377,7 +402,39 @@ function setChordMenuOpen(open, restoreFocus = false) {
   }
   chordMenu.hidden = !open;
   chordToolBtn.setAttribute('aria-expanded', String(open));
+  if (open && !wasOpen) clampChordPalette();
   if (!open && wasOpen && restoreFocus) chordToolBtn.focus();
+}
+window.addEventListener('resize', () => { if (!chordMenu.hidden) clampChordPalette(); });
+chordMenu.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  if (!event.target.closest('.chord-menu-handle') && event.target !== chordMenu) return;
+  event.preventDefault();
+  const r = chordMenu.getBoundingClientRect();
+  chordPaletteDrag = {
+    pointerId: event.pointerId, dx: event.clientX - r.left, dy: event.clientY - r.top
+  };
+  chordPaletteMoved = true;
+  chordMenu.classList.add('dragging');
+  try { chordMenu.setPointerCapture(event.pointerId); } catch (_) {}
+});
+chordMenu.addEventListener('pointermove', event => {
+  if (!chordPaletteDrag || event.pointerId !== chordPaletteDrag.pointerId) return;
+  const left = Math.max(8, Math.min(window.innerWidth - chordMenu.offsetWidth - 8,
+    event.clientX - chordPaletteDrag.dx));
+  const top = Math.max(8, Math.min(window.innerHeight - chordMenu.offsetHeight - 8,
+    event.clientY - chordPaletteDrag.dy));
+  chordMenu.style.left = `${left}px`;
+  chordMenu.style.top = `${top}px`;
+  event.preventDefault();
+});
+for (const type of ['pointerup', 'pointercancel']) {
+  chordMenu.addEventListener(type, event => {
+    if (!chordPaletteDrag || event.pointerId !== chordPaletteDrag.pointerId) return;
+    chordPaletteDrag = null;
+    chordMenu.classList.remove('dragging');
+    try { chordMenu.releasePointerCapture(event.pointerId); } catch (_) {}
+  });
 }
 document.addEventListener('click', event => {
   if (!ioMenus.some(m => m.wrap.contains(event.target))
@@ -385,14 +442,22 @@ document.addEventListener('click', event => {
       && !chordMenuWrap?.contains(event.target)) {
     closeIoMenus();
     setArcMenuOpen(false);
-    setChordMenuOpen(false);
+    // v226 : la palette Accords reste ouverte pendant la saisie des accords.
   }
 });
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   if (!arcMenu.hidden) setArcMenuOpen(false, true);
-  else if (!chordMenu.hidden) setChordMenuOpen(false, true);
-  else closeIoMenus(true);
+  else if (!chordMenu.hidden) {
+    // v226 : un seul Échap ferme la palette et désarme l'outil Accord.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    setChordMenuOpen(false, true);
+    if (editor.chordTool) {
+      editor.setChordTool(false);
+      editor.refreshView();
+    }
+  } else closeIoMenus(true);
 });
 const zoomOutBtn = document.getElementById('zoom-out');
 const zoomLevelBtn = document.getElementById('zoom-level');
@@ -798,7 +863,6 @@ function toggleEndTool() {
   editor.setEndTool(on);
   endBtn.classList.toggle('active', on);
   if (on) setArcMenuOpen(false);
-  if (on) setChordMenuOpen(false);
   arcMessage = '';
   updateStatus();
 }
@@ -811,29 +875,27 @@ function toggleArcTool(fromButton = false) {
   } else {
     editor.setArcTool(true);
     endBtn.classList.remove('active');
-    setChordMenuOpen(false);
     if (fromButton) setArcMenuOpen(true);
   }
   arcMessage = '';
   updateStatus();
 }
-// v224 : le bouton « Accords » désarme l'outil et bascule le menu de qualité.
-function toggleChordMenu() {
-  const wasOpen = !chordMenu.hidden;
-  editor.setChordTool(false);
+// v226 : le bouton « Accords » arme l'outil et ouvre la palette flottante.
+function openChordPalette() {
   setArcMenuOpen(false);
-  setChordMenuOpen(!wasOpen);
+  setChordMenuOpen(true);
+  editor.setChordTool(true);
   updateStatus();
 }
 chordToolBtn.addEventListener('click', event => {
   event.stopPropagation();
-  toggleChordMenu();
+  openChordPalette();
 });
 chordMenu.addEventListener('click', event => {
   const btn = event.target.closest('button[data-quality]');
   if (!btn) return;
   editor.chooseChordQuality(btn.dataset.quality);
-  setChordMenuOpen(false);
+  // v226 : la palette reste ouverte pour enchaîner les qualités sans la rouvrir.
   updateStatus();
 });
 chordMenu.addEventListener('keydown', event => {
@@ -1043,7 +1105,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=225`);
+      const response = await fetch(`${demoFixture.file}?v=226`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

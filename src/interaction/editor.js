@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY, systemTopY, spanOwner, layoutSpec as textLayoutSpec
-} from '../core/geometry.js?v=225';
+} from '../core/geometry.js?v=226';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,26 +15,26 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=225';
+} from '../core/score.js?v=226';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
   arcStorageSpec, trackArcSpec
-} from '../core/arcs.js?v=225';
+} from '../core/arcs.js?v=226';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=225';
-import { regenerateRegionArcs } from '../midi/arcDetection.js?v=225';
+} from '../render/arcglyphs.js?v=226';
+import { regenerateRegionArcs } from '../midi/arcDetection.js?v=226';
 import { createChord, removeChord, setChordQuality, moveChord, validChordQuality,
-  DEFAULT_CHORD_QUALITY } from '../core/chords.js?v=225';
+  DEFAULT_CHORD_QUALITY } from '../core/chords.js?v=226';
 import {
   TITLE_Y, AUTHOR_Y, TITLE_FONT, AUTHOR_FONT, COMMENT_FONT, COMMENT_LINE,
   COMMENT_MARGIN, TEXT_LIMITS,
   cleanText, commentLines, setTextMeta, createComment, removeComment,
   setCommentText, moveComment, clampCommentPosition, textRightEdge
-} from '../core/texts.js?v=225';
+} from '../core/texts.js?v=226';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
