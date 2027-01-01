@@ -8,13 +8,17 @@ import {
   registerForTrack, laForTrack, octavesForTrack,
   octaveShiftAt, octaveShiftOf, splitFlow, systemBoundaryBeat,
   musicalCount
-} from './geometry.js?v=224';
+} from './geometry.js?v=225';
 import {
   snapBeat, resolveArcBeat, setArcDivision, resizeArc, parseArcs, cloneArcs,
   syncArcSegments, placeArcsNearNotes, arcContains,
   arcStorageSpec, trackArcSpec, migrateArcFrames
-} from './arcs.js?v=224';
-import { parseChords, cloneChords, syncChordIds } from './chords.js?v=224';
+} from './arcs.js?v=225';
+import { parseChords, cloneChords, syncChordIds } from './chords.js?v=225';
+import {
+  cleanText, parseComments, cloneComments, syncCommentIds,
+  convertCommentPosition, scoreTextPages, TEXT_LIMITS
+} from './texts.js?v=225';
 
 let nextId = 1;
 
@@ -129,7 +133,9 @@ export function createScore(laMidi = 69, bpm = 120, initialSound = 'piano') {
     version: 10, layout: 'landscape', laMidi, measures: defaultMeasures(),
     tempos: defaultTempos(bpm), tracks: initialTracks(initialSound).map(t =>
       ({ ...t, laMidi })),
-    notes: [], arcs: [], chords: [], octaveSpans: [], activeTrackId: 1, swing: 0
+    notes: [], arcs: [], chords: [], octaveSpans: [], activeTrackId: 1, swing: 0,
+    // v225 : champs texte additifs et optionnels.
+    title: '', author: '', comments: []
   };
 }
 
@@ -204,6 +210,11 @@ export function convertScoreLayout(score, targetLayout) {
   for (const span of score.octaveSpans ?? []) {
     span.startBeat = convertLayoutBeat(span.startBeat, fromSpec, toSpec);
     span.endBeat = convertLayoutBeat(span.endBeat, fromSpec, toSpec);
+  }
+  // v225 : les commentaires restent sur leur page relative et s'adaptent
+  // proportionnellement aux dimensions de la nouvelle page.
+  for (const comment of score.comments ?? []) {
+    Object.assign(comment, convertCommentPosition(comment, from, target));
   }
 
   // Conserver la position relative des arcs : on translate chaque segment de
@@ -484,9 +495,10 @@ export function scoreWriteLimit(score, atBeat = 0, geom = null) {
 export function scorePageCount(score, atBeat = 0, geom = null) {
   const max = scoreMaxBeat(score, atBeat);
   const spec = geom?.spec ?? scoreSpec(score);
-  return geom?.layout === 'coupled'
+  const pages = geom?.layout === 'coupled'
     ? coupledPageOfBeat(max, { ...geom, ...spec, beatsPerLine: spec.beatsPerLine }) + 1
     : pageOfBeat(max, spec) + 1;
+  return scoreTextPages(score, pages);
 }
 
 // Mesure active à un beat donné. Le flux peut en contenir plusieurs ; pour
@@ -1253,7 +1265,11 @@ export function cloneScore(score) {
     arcs: cloneArcs(score.arcs),
     chords: cloneChords(score.chords),
     octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s })),
-    swing: clampSwing(score.swing)
+    swing: clampSwing(score.swing),
+    // v225 : textes copiés indépendamment pour l'annulation.
+    title: cleanText(score.title, TEXT_LIMITS.title),
+    author: cleanText(score.author, TEXT_LIMITS.author),
+    comments: cloneComments(score.comments)
   };
 }
 
@@ -1275,9 +1291,13 @@ export function restoreScore(target, source) {
   inferLegacySpanTracks(target);
   migrateArcFrames(target);
   target.swing = clampSwing(source.swing);
+  target.title = cleanText(source.title, TEXT_LIMITS.title);
+  target.author = cleanText(source.author, TEXT_LIMITS.author);
+  target.comments = cloneComments(source.comments);
   nextSpanId = Math.max(nextSpanId, ...target.octaveSpans.map(s => s.id + 1), 1);
   nextId = Math.max(nextId, ...source.notes.map(n => n.id + 1), 1);
   syncChordIds(target.chords);
+  syncCommentIds(target.comments);
 }
 
 // Les scores antérieurs à l'ancrage par piste pouvaient enregistrer un SOE sans
@@ -1317,7 +1337,13 @@ export function serialize(score) {
     // v224 : champ additif, omis tant qu'aucun accord n'est posé.
     ...((score.chords ?? []).length ? { chords: cloneChords(score.chords) } : {}),
     octaveSpans: (score.octaveSpans ?? []).map(s => ({ ...s })),
-    swing: clampSwing(score.swing)
+    swing: clampSwing(score.swing),
+    // v225 : champs additifs, omis tant qu'aucun texte n'est saisi.
+    ...(cleanText(score.title, TEXT_LIMITS.title)
+      ? { title: cleanText(score.title, TEXT_LIMITS.title) } : {}),
+    ...(cleanText(score.author, TEXT_LIMITS.author)
+      ? { author: cleanText(score.author, TEXT_LIMITS.author) } : {}),
+    ...((score.comments ?? []).length ? { comments: cloneComments(score.comments) } : {})
   }, null, 2);
 }
 
@@ -1503,6 +1529,10 @@ export function parse(json) {
   }
   score.chords = parseChords(data.chords, score)
     .filter(c => { if (!keepBeat(c.beat)) { truncated = true; return false; } return true; });
+  // v225 : textes optionnels, absents des JSON antérieurs au v225.
+  score.title = cleanText(data.title, TEXT_LIMITS.title);
+  score.author = cleanText(data.author, TEXT_LIMITS.author);
+  score.comments = parseComments(data.comments, layoutSpec(score.layout), score.layout);
   inferLegacySpanTracks(score, unownedSpans);
   migrateArcFrames(score);
   return score;

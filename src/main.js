@@ -1,27 +1,28 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=224';
-import { createRenderer } from './render/renderer.js?v=224';
-import { createEditor } from './interaction/editor.js?v=224';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=224';
-import { createMixer } from './interaction/mixer.js?v=224';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=224';
-import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=224';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=225';
+import { createRenderer } from './render/renderer.js?v=225';
+import { createEditor } from './interaction/editor.js?v=225';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=225';
+import { createMixer } from './interaction/mixer.js?v=225';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=225';
+import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=225';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled, projectEndBeat,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=224';
+} from './core/geometry.js?v=225';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=224';
-import { ORIENTATIONS } from './core/arcs.js?v=224';
-import { CHORD_QUALITIES } from './core/chords.js?v=224';
-import { arcIconMarkup } from './render/arcglyphs.js?v=224';
-import { printScore } from './render/pdfprint.js?v=224';
-import { createAudioEngine } from './midi/audio.js?v=224';
-import { createSequencer } from './midi/sequencer.js?v=224';
-import { importSmfProgressive } from './midi/smf.js?v=224';
-import { exportSmf } from './midi/exportsmf.js?v=224';
+} from './core/score.js?v=225';
+import { ORIENTATIONS } from './core/arcs.js?v=225';
+import { CHORD_QUALITIES } from './core/chords.js?v=225';
+import { cleanText, setTextMeta, TEXT_LIMITS } from './core/texts.js?v=225';
+import { arcIconMarkup } from './render/arcglyphs.js?v=225';
+import { printScore } from './render/pdfprint.js?v=225';
+import { createAudioEngine } from './midi/audio.js?v=225';
+import { createSequencer } from './midi/sequencer.js?v=225';
+import { importSmfProgressive } from './midi/smf.js?v=225';
+import { exportSmf } from './midi/exportsmf.js?v=225';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -235,8 +236,43 @@ exportMidiBtn.setAttribute('role', 'menuitem');
 if (exportBtn) exportBtn.setAttribute('role', 'menuitem');
 if (exportBtn) exportMenu.popup.append(exportMidiBtn, exportBtn, pdfBtn);
 else exportMenu.popup.append(exportMidiBtn, pdfBtn);
+// v225 : menu « Texte ▾ », titre, auteur et outil commentaire libre.
+const textMenu = createIoMenu('text', 'Texte');
+textMenu.trigger.title = 'Titre, auteur et commentaires musicaux';
+const textSep = document.createElement('span');
+textSep.className = 'sep';
+const textAnchor = document.getElementById('chord-menu-wrap')
+  ?? document.getElementById('arc-menu-wrap');
+toolbar.insertBefore(textSep, textAnchor?.nextSibling ?? null);
+toolbar.insertBefore(textMenu.wrap, textSep.nextSibling);
+textMenu.popup.classList.add('text-menu');
+const titleInput = document.createElement('input');
+titleInput.id = 'text-title';
+titleInput.type = 'text';
+titleInput.maxLength = TEXT_LIMITS.title;
+titleInput.placeholder = 'Titre de la partition';
+titleInput.setAttribute('aria-label', 'Titre de la partition');
+const authorInput = document.createElement('input');
+authorInput.id = 'text-author';
+authorInput.type = 'text';
+authorInput.maxLength = TEXT_LIMITS.author;
+authorInput.placeholder = 'Nom de l’auteur';
+authorInput.setAttribute('aria-label', 'Nom de l’auteur');
+const titleField = document.createElement('label');
+titleField.className = 'field';
+titleField.append('Titre', titleInput);
+const authorField = document.createElement('label');
+authorField.className = 'field';
+authorField.append('Auteur', authorInput);
+const commentBtn = document.createElement('button');
+commentBtn.id = 'text-comment';
+commentBtn.type = 'button';
+commentBtn.setAttribute('role', 'menuitem');
+commentBtn.title = 'Poser un commentaire libre sur la page';
+commentBtn.textContent = 'Commentaire';
+textMenu.popup.append(titleField, authorField, commentBtn);
 // Un seul pop-up ouvert à la fois ; fermeture au clic extérieur ou à Échap.
-const ioMenus = [importMenu, exportMenu];
+const ioMenus = [importMenu, exportMenu, textMenu];
 function closeIoMenus(restoreFocus = false) {
   for (const m of ioMenus) {
     const wasOpen = !m.popup.hidden;
@@ -271,6 +307,36 @@ for (const m of ioMenus) {
     }
   });
 }
+function bindTextMetaInput(input, role) {
+  input.addEventListener('change', () => {
+    const old = score[role] ?? '';
+    const next = cleanText(input.value, TEXT_LIMITS[role]);
+    if (next === old) { input.value = old; return; }
+    editor.checkpoint();
+    setTextMeta(score, role, next);
+    editor.refreshView();
+  });
+  input.addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+    else if (event.key === 'Escape') {
+      event.preventDefault(); input.value = score[role] ?? ''; input.blur();
+    }
+  });
+}
+bindTextMetaInput(titleInput, 'title');
+bindTextMetaInput(authorInput, 'author');
+function syncTextMenu() {
+  if (document.activeElement !== titleInput) titleInput.value = score.title ?? '';
+  if (document.activeElement !== authorInput) authorInput.value = score.author ?? '';
+  commentBtn.classList.toggle('active', !!editor?.commentTool);
+}
+commentBtn.addEventListener('click', () => {
+  editor.setCommentTool(!editor.commentTool);
+  syncTextMenu();
+  updateStatus();
+});
+
 const endBtn = document.getElementById('note-end');
 const arcToolBtn = document.getElementById('arc-tool');
 if (endBtn) endBtn.title = 'Placer une fin de note (>) sur une ligne active (E)';
@@ -518,10 +584,12 @@ function updateStatus() {
     + (editor.endTool ? ' · outil fin de note' : '')
     + (editor.arcTool ? ' · outil arc' : '')
     + (editor.chordTool ? ` · outil accord ${editor.chordQuality}` : '')
+    + (editor.commentTool ? ' · outil commentaire' : '')
     + (mixer?.mode && mixer.mode !== 'score' ? ` · vue ${mixer.mode}` : '')
     + (score.layout === 'portrait' ? ' · vue portrait' : '') + ` · v${APP_VERSION} · schéma v${VERSION}`;
   syncArcMenu();
   syncChordMenu();
+  syncTextMenu();
 }
 
 tempoControl = {
@@ -975,7 +1043,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=224`);
+      const response = await fetch(`${demoFixture.file}?v=225`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

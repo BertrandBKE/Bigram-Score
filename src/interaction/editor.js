@@ -5,8 +5,8 @@ import {
   coupledWriteLimit, coupledResolveBeat, layoutInfo,
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
-  systemShiftY, systemTopY, spanOwner
-} from '../core/geometry.js?v=224';
+  systemShiftY, systemTopY, spanOwner, layoutSpec as textLayoutSpec
+} from '../core/geometry.js?v=225';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,20 +15,26 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=224';
+} from '../core/score.js?v=225';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
   arcStorageSpec, trackArcSpec
-} from '../core/arcs.js?v=224';
+} from '../core/arcs.js?v=225';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=224';
-import { regenerateRegionArcs } from '../midi/arcDetection.js?v=224';
+} from '../render/arcglyphs.js?v=225';
+import { regenerateRegionArcs } from '../midi/arcDetection.js?v=225';
 import { createChord, removeChord, setChordQuality, moveChord, validChordQuality,
-  DEFAULT_CHORD_QUALITY } from '../core/chords.js?v=224';
+  DEFAULT_CHORD_QUALITY } from '../core/chords.js?v=225';
+import {
+  TITLE_Y, AUTHOR_Y, TITLE_FONT, AUTHOR_FONT, COMMENT_FONT, COMMENT_LINE,
+  COMMENT_MARGIN, TEXT_LIMITS,
+  cleanText, commentLines, setTextMeta, createComment, removeComment,
+  setCommentText, moveComment, clampCommentPosition, textRightEdge
+} from '../core/texts.js?v=225';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -39,7 +45,8 @@ export function createEditor({
   tempo = null, view = null, onChange = () => {}
 }) {
   // clés : n:<id> pour une tête, e:<id> pour le chevron d'une note,
-  // a:<id> pour un arc, c:<id> pour un symbole d'accord (v224).
+  // a:<id> pour un arc, c:<id> pour un symbole d'accord (v224),
+  // x:<id> pour un commentaire libre (v225).
   const selected = new Set();
   let hovered = null;
   let hoveredEl = null;
@@ -48,6 +55,7 @@ export function createEditor({
   let endTool = false;
   let arcTool = false;
   let chordTool = false;
+  let commentTool = false; // v225 : outil commentaire libre
   let chordQuality = DEFAULT_CHORD_QUALITY;
   let arcDraft = null;
   let arcSettings = { division: 3, orientation: 'e' };
@@ -60,6 +68,10 @@ export function createEditor({
   // Double clic sur libellé M/BPM (séparé des notes/arcs/espaces).
   let pendingMarkDouble = null;
   let markDrag = null;        // déplacement d'un repère M ou BPM
+  // v225 : sélection/édition des textes de page (titre, auteur, commentaires).
+  let pendingTextDouble = null;
+  let textDrag = null;
+  let textEdit = null;
   // Zoom actif : clic maintenu sur le vide = déplacement de la vue. Le pan ne
   // démarre qu'après 4 px en coordonnées écran, pour garder clic et double clic.
   let viewPan = null;
@@ -97,6 +109,7 @@ export function createEditor({
   const noteKey = id => `n:${id}`;
   const endKey = id => `e:${id}`;
   const chordKey = id => `c:${id}`;
+  const commentKey = id => `x:${id}`;
   const activeTrack = () => validTrackId(score, score.activeTrackId ?? 1);
   const localScore = () => trackView(score, activeTrack());
   const trackColor = id => (score.tracks ?? []).find(t => t.id === id)?.color ?? '#000000';
@@ -212,7 +225,9 @@ export function createEditor({
         ? (score.arcs ?? []).some(a => a.id === id)
         : prefix === 'c:'
           ? (score.chords ?? []).some(c => c.id === id)
-          : score.notes.some(n => n.id === id));
+          : prefix === 'x:'
+            ? (score.comments ?? []).some(c => c.id === id)
+            : score.notes.some(n => n.id === id));
   }
 
   function selectOnly(key = null) {
@@ -266,6 +281,12 @@ export function createEditor({
         continue;
       }
       if (key.startsWith('s:')) continue;
+      if (key.startsWith('x:')) {
+        if (!(score.comments ?? []).some(c => c.id === Number(key.slice(2)))) {
+          selected.delete(key);
+        }
+        continue;
+      }
       const note = score.notes.find(n => n.id === Number(key.slice(2)));
       if (!note || (note.trackId ?? 1) !== track
           || (key.startsWith('e:') && !Number.isFinite(note.endBeat))) selected.delete(key);
@@ -297,6 +318,15 @@ export function createEditor({
       y: page * flowPageStep(g) + (p.y - page * pageStep - ty) / scale,
       page
     };
+  }
+
+  // Coordonnées de page (v225) : le calque #page-text n'est pas mis à l'échelle,
+  // seul le décalage vertical entre feuilles s'applique.
+  function pagePoint(event) {
+    const p = viewPoint(event);
+    const step = geometry().pageHeight ?? PAGE_STEP;
+    const page = Math.max(0, Math.floor(p.y / step));
+    return { x: p.x, y: p.y - page * step, page };
   }
 
   function viewOfFlowPoint(p) {
@@ -461,6 +491,13 @@ export function createEditor({
     return el ? Number(el.dataset.id) : null;
   }
 
+  function textTargetAt(event) {
+    const el = event.target?.closest?.('#page-text [data-text-role], #page-text .comment');
+    if (!el) return null;
+    if (el.dataset.textRole) return { kind: el.dataset.textRole };
+    return { kind: 'comment', id: Number(el.dataset.id) };
+  }
+
   function candidateAt(event) {
     const p = localPoint(event);
     const found = noteAtPoint(p);
@@ -511,7 +548,8 @@ export function createEditor({
   // Pan sur le vide à tout niveau de zoom : la table continue se parcourt
   // aussi à 100 % et en dessous. Hors Maj (réservé au cadre) et hors outils.
   function panArmable(event) {
-    return !event.shiftKey && !arcTool && !endTool && !chordTool
+    return !event.shiftKey && !arcTool && !endTool && !chordTool && !commentTool
+      && !textTargetAt(event)
       && !event.target?.closest?.('[data-measure-role]')
       && !event.target?.closest?.('[data-tempo-role="bpm"]')
       && noteIdAt(event) == null && endIdAt(event) == null && !arcTargetAt(event);
@@ -521,6 +559,8 @@ export function createEditor({
     drag = null;
     arcDraft = null;
     marquee = null;
+    textDrag = null;
+    pendingTextDouble = null;
     renderer.setArcDraft(null);
     renderer.setMarquee(null);
     if (event?.pointerId != null) {
@@ -1538,6 +1578,94 @@ export function createEditor({
     input.addEventListener('blur', () => close(true));
   }
 
+  // v225 : édition intégrée du titre, de l'auteur et des commentaires.
+  function editTextField(kind, id = null, opts = {}) {
+    if (textEdit) textEdit.close(false);
+    const layer = svg.querySelector('#page-text');
+    if (!layer) return;
+    const g = geometry();
+    const spec = textLayoutSpec(g.layoutId ?? score.layout ?? 'landscape');
+    const pageWidth = spec.view.width;
+    const pageSize = g.pageHeight ?? PAGE_STEP;
+    const comment = kind === 'comment'
+      ? (score.comments ?? []).find(c => c.id === Number(id)) : null;
+    if (kind === 'comment' && !comment) return;
+    const current = kind === 'title' ? (score.title ?? '')
+      : kind === 'author' ? (score.author ?? '') : comment.text;
+    const multiline = kind === 'comment';
+    let fx, fy, fw, fh;
+    if (kind === 'title') {
+      fw = Math.min(pageWidth - 40, 560);
+      fx = (pageWidth - fw) / 2; fy = 2; fh = 30;
+    } else if (kind === 'author') {
+      const right = textRightEdge(g);
+      fw = 280; fx = right - fw; fy = AUTHOR_Y - 18; fh = 24;
+    } else {
+      const p = Number(comment.page) || 0;
+      fw = Math.min(320, Math.max(100, pageWidth - comment.x - COMMENT_MARGIN));
+      fx = comment.x - 4;
+      fy = comment.y + p * pageSize - 12;
+      fh = Math.max(52, commentLines(current).length * COMMENT_LINE + 14);
+    }
+    const foreign = document.createElementNS(SVG_NS, 'foreignObject');
+    foreign.setAttribute('x', fx.toFixed(2));
+    foreign.setAttribute('y', fy.toFixed(2));
+    foreign.setAttribute('width', fw.toFixed(2));
+    foreign.setAttribute('height', fh.toFixed(2));
+    const input = document.createElement(multiline ? 'textarea' : 'input');
+    if (!multiline) input.type = 'text';
+    input.value = current;
+    input.setAttribute('aria-label', kind === 'title' ? 'Titre de la partition'
+      : kind === 'author' ? 'Nom de l’auteur' : 'Commentaire musical');
+    Object.assign(input.style, {
+      width: '100%', height: '100%', boxSizing: 'border-box',
+      font: kind === 'title' ? `${TITLE_FONT}px Arial, sans-serif`
+        : kind === 'author' ? `${AUTHOR_FONT}px Arial, sans-serif`
+          : `${COMMENT_FONT}px Arial, sans-serif`,
+      fontWeight: kind === 'title' ? '700' : '400',
+      lineHeight: `${COMMENT_LINE}px`,
+      textAlign: kind === 'title' ? 'center' : kind === 'author' ? 'right' : 'left',
+      border: '1px solid #1e66cc', background: '#fff', color: '#000',
+      padding: '1px 3px', resize: 'none', outline: 'none'
+    });
+    foreign.appendChild(input);
+    layer.appendChild(foreign);
+    input.focus();
+    if (!multiline) input.select();
+    let closed = false;
+    const close = commit => {
+      if (closed) return;
+      closed = true;
+      if (textEdit?.foreign === foreign) textEdit = null;
+      const limit = kind === 'comment' ? TEXT_LIMITS.comment : TEXT_LIMITS[kind];
+      const next = cleanText(input.value, limit);
+      foreign.remove();
+      if (commit && next !== current) {
+        if (!opts.checkpointed) checkpoint();
+        if (kind === 'comment') {
+          setCommentText(score, id, next);
+          selected.delete(commentKey(id));
+        } else setTextMeta(score, kind, next);
+        refresh();
+      } else if (!commit && opts.isNew) {
+        // Pose annulée : on efface le commentaire vierge et son point d'annulation.
+        removeComment(score, id);
+        selected.delete(commentKey(id));
+        if (opts.checkpointed) undoStack.pop();
+        refresh();
+      }
+    };
+    textEdit = { foreign, close };
+    input.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.key === 'Escape') { event.preventDefault(); close(false); }
+      else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {
+        event.preventDefault(); close(true);
+      }
+    });
+    input.addEventListener('blur', () => close(true));
+  }
+
   svg.addEventListener('pointerdown', event => {
     activeEditor = editorToken;
     // Un contrôle de la barre d'outils / du mixer peut garder le focus clavier
@@ -1545,6 +1673,25 @@ export function createEditor({
     // Les champs d'édition à l'intérieur du SVG ne sont jamais touchés.
     releaseFocus();
     ppHandled = false;
+    // v225 : outil « Commentaire » armé, clic sur le vide de la page.
+    const textTarget = textTargetAt(event);
+    if (!textTarget) pendingTextDouble = null;
+    if (commentTool && event.button === 0 && !textTarget) {
+      event.preventDefault();
+      pendingDouble = null;
+      secondOfDouble = false;
+      pendingTextDouble = null;
+      textDrag = null;
+      const p = pagePoint(event);
+      checkpoint();
+      const c = createComment(score, { page: p.page, x: p.x - 2, y: p.y - 8, text: '' });
+      if (!c) { undoStack.pop(); return; }
+      selected.clear();
+      clearHover();
+      refresh();
+      editTextField('comment', c.id, { checkpointed: true, isNew: true });
+      return;
+    }
     // Ctrl/Cmd+clic : placer la PP sur la position cliquée, sans éditer la
     // note éventuellement dessous. Priorité sur la poignée, la mesure et le pan.
     if (playhead && event.button === 0
@@ -1648,6 +1795,50 @@ export function createEditor({
         nodes: []
       };
       refresh();
+      return;
+    }
+    // v225 : textes de page. Un commentaire se sélectionne et se déplace ;
+    // un double clic ouvre la saisie. Titre et auteur s'éditent au double clic.
+    if (event.button === 0 && textTarget) {
+      event.preventDefault();
+      viewPan = null;
+      playheadDrag = null;
+      pendingDouble = null;
+      secondOfDouble = false;
+      pressMoved = false;
+      const p = pagePoint(event);
+      const key = textTarget.kind === 'comment'
+        ? commentKey(textTarget.id) : textTarget.kind;
+      const same = pendingTextDouble
+        && pendingTextDouble.key === key
+        && pendingTextDouble.pointerId === event.pointerId
+        && pendingTextDouble.page === p.page
+        && (performance.now() - pendingTextDouble.time) < 450
+        && Math.hypot(p.x - pendingTextDouble.x, p.y - pendingTextDouble.y) < 6;
+      if (same) {
+        pendingTextDouble = null;
+        textDrag = null;
+        if (textTarget.kind === 'comment') selectOnly(key);
+        refresh();
+        editTextField(textTarget.kind,
+          textTarget.kind === 'comment' ? textTarget.id : null);
+        return;
+      }
+      pendingTextDouble = { key, kind: textTarget.kind, page: p.page,
+        pointerId: event.pointerId, time: performance.now(), x: p.x, y: p.y, moved: false };
+      if (textTarget.kind === 'comment') {
+        const c = (score.comments ?? []).find(item => item.id === textTarget.id);
+        if (!c) return;
+        if (event.shiftKey) { toggleKey(key); refresh(); return; }
+        selectOnly(key);
+        textDrag = {
+          id: c.id, pointerId: event.pointerId, page: c.page,
+          startX: p.x, startY: p.y, originX: c.x, originY: c.y,
+          moved: false, checkpointed: false
+        };
+        refresh();
+        try { svg.setPointerCapture(event.pointerId); } catch (_) {}
+      }
       return;
     }
     if (event.button !== 0) return;
@@ -1951,6 +2142,39 @@ export function createEditor({
   });
 
   svg.addEventListener('pointermove', event => {
+    // v225 : glisser un commentaire dans les limites de sa page.
+    if (textDrag && event.pointerId === textDrag.pointerId) {
+      const p = pagePoint(event);
+      if (pendingTextDouble && event.pointerId === pendingTextDouble.pointerId
+          && Math.hypot(p.x - pendingTextDouble.x, p.y - pendingTextDouble.y) > 4) {
+        pendingTextDouble.moved = true;
+      }
+      const dx = p.x - textDrag.startX;
+      const dy = p.y - textDrag.startY;
+      if (!textDrag.moved && Math.hypot(dx, dy) <= 4) return;
+      const pos = clampCommentPosition(textDrag.originX + dx, textDrag.originY + dy,
+        textLayoutSpec(score.layout ?? 'landscape'));
+      if (!textDrag.moved) {
+        textDrag.moved = true;
+        pendingTextDouble = null;
+        checkpoint();
+        textDrag.checkpointed = true;
+        svg.classList.add('dragging');
+        try { svg.setPointerCapture(event.pointerId); } catch (_) {}
+      }
+      const c = (score.comments ?? []).find(item => item.id === textDrag.id);
+      if (c) { c.x = pos.x; c.y = pos.y; }
+      const node = svg.querySelector(`#page-text .comment[data-id="${textDrag.id}"]`);
+      if (node) node.setAttribute('transform', `translate(${pos.x} ${pos.y})`);
+      event.preventDefault();
+      return;
+    }
+    if (pendingTextDouble && event.pointerId === pendingTextDouble.pointerId) {
+      const p = pagePoint(event);
+      if (Math.hypot(p.x - pendingTextDouble.x, p.y - pendingTextDouble.y) > 4) {
+        pendingTextDouble.moved = true;
+      }
+    }
     // Glisser un libellé M/BPM (2 axes, pas 0.5, borné au rendu ; undo = 1 pas).
     if (markDrag && event.pointerId === markDrag.pointerId) {
       const p = localPoint(event);
@@ -2350,6 +2574,18 @@ export function createEditor({
       svg.classList.remove('panning', 'can-pan');
       handSuppressed = true;
     }
+    if (textDrag && event.pointerId === textDrag.pointerId) {
+      const finished = textDrag;
+      textDrag = null;
+      svg.classList.remove('dragging');
+      try { svg.releasePointerCapture(event.pointerId); } catch (_) {}
+      if (finished.moved && event.type === 'pointercancel') {
+        const prev = undoStack.pop();
+        if (prev) restoreScore(score, prev);
+      }
+      refresh();
+      return;
+    }
     if (markDrag && event.pointerId === markDrag.pointerId) {
       const finished = markDrag;
       markDrag = null;
@@ -2514,6 +2750,14 @@ export function createEditor({
       return;
     }
     ppHandled = false;
+    const textTarget = textTargetAt(event);
+    if (textTarget?.kind === 'comment') {
+      checkpoint();
+      removeComment(score, textTarget.id);
+      selected.delete(commentKey(textTarget.id));
+      refresh();
+      return;
+    }
     const spanTarget = spanTargetAt(event);
     if (spanTarget) {
       checkpoint();
@@ -2567,6 +2811,7 @@ export function createEditor({
     restoreScore(score, undoStack.pop());
     selected.clear(); clearHover();
     pendingDouble = null; secondOfDouble = false;
+    pendingTextDouble = null; textDrag = null;
     refresh();
   }
 
@@ -2581,14 +2826,30 @@ export function createEditor({
 
   function clear() {
     if (!score.notes.length && !(score.arcs ?? []).length
-        && !(score.chords ?? []).length && !(score.octaveSpans ?? []).length) return;
+        && !(score.chords ?? []).length && !(score.octaveSpans ?? []).length
+        && !(score.comments ?? []).length) return;
     checkpoint();
     score.notes.length = 0;
     score.arcs = [];
     score.chords = [];
     score.octaveSpans = [];
+    // v225 : le titre et l'auteur sont des métadonnées de page, conservées.
+    score.comments = [];
     selected.clear(); clearHover();
     refresh();
+  }
+
+  function setCommentTool(enabled) {
+    commentTool = !!enabled;
+    if (commentTool) {
+      arcTool = false;
+      endTool = false;
+      chordTool = false;
+      arcDraft = null;
+      renderer.setArcDraft(null);
+      renderer.setCursor(null);
+    }
+    svg.classList.toggle('can-comment', commentTool);
   }
 
   function setChordTool(enabled) {
@@ -2596,6 +2857,8 @@ export function createEditor({
     if (chordTool) {
       arcTool = false;
       endTool = false;
+      commentTool = false;
+      svg.classList.remove('can-comment');
       arcDraft = null;
       renderer.setArcDraft(null);
       renderer.setCursor(null);
@@ -2724,6 +2987,13 @@ export function createEditor({
       refresh();
       return;
     }
+    // v225 : Échap désarme l'outil Commentaire.
+    if (event.key === 'Escape' && commentTool && !event.repeat) {
+      event.preventDefault();
+      setCommentTool(false);
+      refresh();
+      return;
+    }
     if (!altActive(event) && !event.ctrlKey && !event.metaKey && !event.shiftKey
         && !event.repeat && Object.prototype.hasOwnProperty.call(NOTE_KEY_RANK, k)) {
       event.preventDefault();
@@ -2770,7 +3040,24 @@ export function createEditor({
       const ends = selectedIds('e:');
       const arcs = selectedIds('a:');
       const chords = selectedIds('c:');
-      if (!notes.length && !ends.length && !arcs.length && !chords.length) return;
+      const comments = selectedIds('x:');
+      if (!notes.length && !ends.length && !arcs.length && !chords.length && !comments.length) return;
+
+      // v225 : un commentaire seul se déplace par pas de 2 unités de page
+      // (10 avec Maj), borné à la page.
+      if (comments.length && !notes.length && !ends.length && !arcs.length && !chords.length) {
+        const step = event.shiftKey ? 10 : 2;
+        const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
+        const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0;
+        if (!dx && !dy) return;
+        checkpoint();
+        for (const id of comments) {
+          const c = (score.comments ?? []).find(item => item.id === id);
+          if (c) moveComment(score, id, c.x + dx, c.y + dy);
+        }
+        refresh();
+        return;
+      }
 
       const vertical = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
       // Maj transforme le cran vertical en octave ; le beat, lui, garde son
@@ -2932,9 +3219,10 @@ export function createEditor({
       const arcs = selectedIds('a:');
       const chords = selectedIds('c:');
       const spans = selectedIds('s:');
+      const comments = selectedIds('x:');
       const tempoBeats = selectedTempoBeats();
       if (!notes.length && !ends.length && !arcs.length && !chords.length
-          && !spans.length && !tempoBeats.length) return;
+          && !spans.length && !comments.length && !tempoBeats.length) return;
       event.preventDefault();
       checkpoint();
       pendingDouble = null; secondOfDouble = false;
@@ -2945,6 +3233,7 @@ export function createEditor({
       arcs.forEach(id => removeArc(score, id));
       chords.forEach(id => removeChord(score, id));
       spans.forEach(id => removeOctaveSpan(score, id));
+      comments.forEach(id => removeComment(score, id));
       tempoBeats.forEach(beat => removeTempoMark(score, beat));
       selected.clear(); clearHover();
       refresh();
@@ -2986,7 +3275,8 @@ export function createEditor({
     setPreviewEnabled(enabled) { previewEnabled = !!enabled; },
     setEndTool(enabled) {
       endTool = !!enabled;
-      if (enabled) { arcTool = false; chordTool = false; }
+      if (enabled) { arcTool = false; chordTool = false; commentTool = false;
+        svg.classList.remove('can-comment'); }
       if (!endTool) renderer.setCursor(null);
     },
     get endTool() { return endTool; },
@@ -2995,6 +3285,8 @@ export function createEditor({
       if (arcTool) {
         endTool = false;
         chordTool = false;
+        commentTool = false;
+        svg.classList.remove('can-comment');
         renderer.setCursor(null);
       }
       arcDraft = null;
@@ -3031,10 +3323,19 @@ export function createEditor({
     get chordTool() { return chordTool; },
     get chordQuality() { return chordQuality; },
     chooseChordQuality,
+    setCommentTool,
+    get commentTool() { return commentTool; },
+    setText(role, value) {
+      checkpoint();
+      setTextMeta(score, role, value);
+      refresh();
+    },
+    editText(role) { editTextField(role); },
     get selection() {
       return {
         notes: selectedIds('n:'), ends: selectedIds('e:'), arcs: selectedIds('a:'),
-        chords: selectedIds('c:'), tempos: selectedTempoBeats()
+        chords: selectedIds('c:'), comments: selectedIds('x:'),
+        tempos: selectedTempoBeats()
       };
     },
     copy() { return copyToClipboard(); },
@@ -3044,6 +3345,7 @@ export function createEditor({
     focus() { activeEditor = editorToken; },
     selectAllTrack,
     get canUndo() { return undoStack.length > 0; },
+    get undoDepth() { return undoStack.length; },
     get canRedo() { return redoStack.length > 0; },
     exportJSON: () => serialize(score),
     loadJSON: json => {

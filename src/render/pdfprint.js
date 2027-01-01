@@ -7,7 +7,7 @@ const PT_TO_MM = 25.4 / 72;
 // Calques dont les pages sont déjà groupées sous `.page[data-page]`.
 const PAGED_LAYERS = new Set([
   'grid', 'blanc', 'bar-numbers', 'measure', 'track-labels', 'barlines',
-  'subdivisions', 'page-numbers'
+  'subdivisions', 'page-numbers', 'page-text'
 ]);
 // Calques dont chaque enfant porte directement `data-page`.
 const CHILD_PAGED_LAYERS = new Set(['chords', 'notes', 'ends']);
@@ -20,7 +20,8 @@ const SKIPPED_LAYERS = new Set([
 ]);
 const PRINT_EXCLUDE = [
   '.arc-hit', '.arc-handle', '.arc-number-hit', '.octave-hit',
-  '.note > .hit', '.note-end > .hit', '.chord > .hit', 'foreignObject'
+  '.note > .hit', '.note-end > .hit', '.chord > .hit',
+  '.score-header .hit', '.comment .hit', 'foreignObject'
 ];
 const UI_CLASSES = [
   'off-window', 'selected', 'hover', 'active', 'can-pan', 'panning', 'can-copy'

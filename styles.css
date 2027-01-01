@@ -122,6 +122,14 @@ button.active {
   display: block; width: 14px; height: 14px; border: 1px solid #020202; border-radius: 1px;
 }
 .chord-label { font-size: 11px; line-height: 1; }
+/* v225 : menu « Texte ▾ », titre, auteur et outil commentaire. */
+.text-menu { min-width: 236px; padding: 10px; gap: 8px; }
+.text-menu[hidden] { display: none; }
+.text-menu .field { width: 100%; justify-content: space-between; gap: 8px; }
+.text-menu .field input {
+  flex: 1; min-width: 0; width: auto;
+}
+#text-comment { white-space: normal; }
 #zoom-out, #zoom-in, #undo, #redo, #page-prev, #page-next, #mixer-toggle {
   min-width: 34px; padding: 7px 9px; font-size: 16px; line-height: 1;
 }
@@ -164,6 +172,26 @@ main {
   fill: #6b4a1d; visibility: hidden;
 }
 #page-numbers.show-page-numbers .page-number { visibility: visible; }
+/* v225 : textes de page, au-dessus de la grille et des notes. */
+#page-text .hit { fill: transparent; stroke: none; cursor: text; }
+#page-text .score-title {
+  font-family: Arial, sans-serif; font-size: 22px; font-weight: 700; fill: #000;
+  pointer-events: none;
+}
+#page-text .score-author {
+  font-family: Arial, sans-serif; font-size: 13px; fill: #000;
+  pointer-events: none;
+}
+#page-text .comment { cursor: move; }
+#page-text .comment .hit { cursor: move; }
+#page-text .comment-text {
+  font-family: Arial, sans-serif; font-size: 12px; fill: #000;
+  paint-order: stroke; stroke: #fff; stroke-width: 2.6px; stroke-linejoin: round;
+  pointer-events: none;
+}
+#page-text .comment.selected .comment-text { fill: #1e66cc; }
+#page-text .comment.selected .hit { stroke: rgba(30,102,204,.45); stroke-width: 1; }
+#score.can-comment #page-text .hit { cursor: copy; }
 
 /* Mixer : panneau flottant au-dessus de la partition, sans second moteur. */
 .mixer-panel {

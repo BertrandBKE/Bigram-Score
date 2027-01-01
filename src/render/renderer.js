@@ -6,15 +6,19 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=224';
+} from '../core/geometry.js?v=225';
 
-import { SYMBOLS } from './symbols.js?v=224';
-import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=224';
-import { arcMarkup } from './arcglyphs.js?v=224';
-import { arcStorageSpec } from '../core/arcs.js?v=224';
+import { SYMBOLS } from './symbols.js?v=225';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=225';
+import { arcMarkup } from './arcglyphs.js?v=225';
+import { arcStorageSpec } from '../core/arcs.js?v=225';
 import {
   CHORD_DEFS, chordGlyphId, CHORD_TOTAL_WIDTH, CHORD_HALF_HEIGHT
-} from './chordglyphs.js?v=224';
+} from './chordglyphs.js?v=225';
+import {
+  TITLE_Y, AUTHOR_Y, COMMENT_LINE, COMMENT_MARGIN,
+  cleanText, escapeXml, commentLines, commentBlockSize, textRightEdge
+} from '../core/texts.js?v=225';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -84,6 +88,57 @@ function pagesMarkup(pages, make, viewTransform = null, pageStep = PAGE_STEP) {
     out += tr
       ? `<g class="page" data-page="${p}" transform="${tr}">${body}</g>`
       : body;
+  }
+  return out;
+}
+
+// v225 : titre centré et auteur aligné à droite du bigramme, uniquement sur la
+// première page ; commentaires libres en coordonnées de page sur leur page.
+function pageTextMarkup(page, score, geom, selected = null) {
+  const spec = specOf(geom);
+  const width = spec.view.width;
+  let out = '';
+  if (page === 0) {
+    const title = cleanText(score.title);
+    const author = cleanText(score.author);
+    const titleW = Math.min(width - 40, 560);
+    const authorX = textRightEdge(geom);
+    const authorW = Math.min(280, Math.max(120, authorX - COMMENT_MARGIN));
+    out += `<g class="score-header" data-page="0">`
+      + (title
+        ? `<rect class="hit" data-text-role="title" data-page="0" `
+          + `x="${(width / 2 - titleW / 2).toFixed(4)}" y="5" `
+          + `width="${titleW.toFixed(4)}" height="24"/>`
+          + `<text class="score-title" data-text-role="title" data-page="0" `
+          + `x="${(width / 2).toFixed(4)}" y="${TITLE_Y}" text-anchor="middle">`
+          + `${escapeXml(title)}</text>`
+        : '')
+      + (author
+        ? `<rect class="hit" data-text-role="author" data-page="0" `
+          + `x="${(authorX - authorW).toFixed(4)}" y="${TITLE_Y + 4}" `
+          + `width="${authorW.toFixed(4)}" height="18"/>`
+          + `<text class="score-author" data-text-role="author" data-page="0" `
+          + `x="${authorX.toFixed(4)}" y="${AUTHOR_Y}" text-anchor="end">`
+          + `${escapeXml(author)}</text>`
+        : '')
+      + `</g>`;
+  }
+  for (const c of score.comments ?? []) {
+    if ((Number(c.page) || 0) !== page) continue;
+    const x = Number(c.x) || 0;
+    const y = Number(c.y) || 0;
+    const size = commentBlockSize(c.text, Math.max(80, width - x - COMMENT_MARGIN));
+    const tspans = commentLines(c.text).map((line, i) =>
+      `<tspan x="0" y="${(COMMENT_LINE * (i + 1)).toFixed(2)}">${escapeXml(line)}</tspan>`
+    ).join('');
+    const cls = ['comment', selected?.has(`x:${c.id}`) ? 'selected' : '']
+      .filter(Boolean).join(' ');
+    out += `<g class="${cls}" data-id="${c.id}" data-page="${page}" `
+      + `transform="translate(${x.toFixed(4)},${y.toFixed(4)})">`
+      + `<rect class="hit" data-comment-id="${c.id}" x="-4" y="-12" `
+      + `width="${(size.width + 8).toFixed(4)}" height="${(size.height + 12).toFixed(4)}"/>`
+      + `<text class="comment-text" x="0" y="${COMMENT_LINE}">${tspans}</text>`
+      + `</g>`;
   }
   return out;
 }
@@ -760,6 +815,7 @@ export function createRenderer(svg) {
     <g id="chords"></g>
     <g id="notes"></g>
     <g id="ends"></g>
+    <g id="page-text"></g>
     <rect id="marquee" class="marquee" x="0" y="0" width="0" height="0" style="display:none"/>
     <g id="playhead" aria-hidden="true" style="display:none">
       <line class="playhead" x1="0" y1="0" x2="0" y2="0"/>
@@ -787,6 +843,7 @@ export function createRenderer(svg) {
   const chordsLayer = svg.querySelector('#chords');
   const notesLayer = svg.querySelector('#notes');
   const endsLayer = svg.querySelector('#ends');
+  const textLayer = svg.querySelector('#page-text');
   const measureLayer = svg.querySelector('#measure');
   const labelsLayer = svg.querySelector('#track-labels');
   const barlinesLayer = svg.querySelector('#barlines');
@@ -881,7 +938,7 @@ export function createRenderer(svg) {
       for (const el of svg.querySelectorAll('.off-window')) el.classList.remove('off-window');
       return;
     }
-    for (const layer of [sheetsLayer, numbersLayer, gridLayer, blancLayer,
+    for (const layer of [sheetsLayer, numbersLayer, textLayer, gridLayer, blancLayer,
       barNumbersLayer, measureLayer, labelsLayer, barlinesLayer,
       subdivisionsLayer, ghostLayer]) {
       for (const g of layer.querySelectorAll(':scope > .page[data-page]')) {
@@ -1152,6 +1209,12 @@ export function createRenderer(svg) {
         if (!el) continue;
         if (endCursor !== el) endsLayer.insertBefore(el, endCursor);
         else endCursor = endCursor.nextElementSibling;
+      }
+      // Textes de page : coordonnées page (sans transform de grille), au-dessus
+      // des notes. On préserve le champ d'édition inline pendant la saisie.
+      if (!textLayer.querySelector('foreignObject')) {
+        textLayer.innerHTML = pagesMarkup(matrixPages,
+          p => pageTextMarkup(p, score, geom, selected), null, geom.pageHeight);
       }
       applyWindow();
     },
