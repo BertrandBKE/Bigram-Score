@@ -4,8 +4,8 @@
 // racine soit à x=0 et son CENTRE à y=0. Le facteur 0,75 convertit les
 // unités du SVG source, ramenées à deux carrés identiques dont la somme vaut
 // une subdivision en x/2 (voir ci-dessous).
-import { GRID } from '../core/geometry.js?v=226';
-import { CHORD_QUALITIES, CHORD_COLORS, validChordQuality } from '../core/chords.js?v=226';
+import { GRID } from '../core/geometry.js?v=227';
+import { CHORD_QUALITIES, CHORD_COLORS, validChordQuality } from '../core/chords.js?v=227';
 export { CHORD_QUALITIES, CHORD_COLORS, validChordQuality };
 
 // Longueur = une subdivision en x/2 (GRID.beat / 2 = 11,22525), soit la somme

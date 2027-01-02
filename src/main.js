@@ -1,28 +1,28 @@
-import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=226';
-import { createRenderer } from './render/renderer.js?v=226';
-import { createEditor } from './interaction/editor.js?v=226';
-import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=226';
-import { createMixer } from './interaction/mixer.js?v=226';
-import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=226';
-import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=226';
+import { createScore, convertScoreLayout, convertLayoutBeat, scoreSpec, serialize } from './core/score.js?v=227';
+import { createRenderer } from './render/renderer.js?v=227';
+import { createEditor } from './interaction/editor.js?v=227';
+import { createZoom, BUTTON_STEP } from './interaction/zoom.js?v=227';
+import { createMixer } from './interaction/mixer.js?v=227';
+import { bindPlayShortcut, bindPageNavigation, bindEnterShortcut, bindToolShortcut, isEndToolKey, isArcToolKey, isActiveTextEntry } from './interaction/shortcuts.js?v=227';
+import { pickJsonFile, saveJson } from './interaction/fileSave.js?v=227';
 import {
   octaveName, rankOf, systemBounds, lineIndexOf, splitFlow, splitCoupled, projectEndBeat,
   layoutInfo, displayBeatFor, playBeatFor, scoreBeatAtPlay, PAGE_STEP,
   displayTime, subdivisionNumber
-} from './core/geometry.js?v=226';
+} from './core/geometry.js?v=227';
 import {
   measureAt, tempoAt, setMeasure, removeMeasure,
   setTempoMark, removeTempoMark, clampSwing
-} from './core/score.js?v=226';
-import { ORIENTATIONS } from './core/arcs.js?v=226';
-import { CHORD_QUALITIES } from './core/chords.js?v=226';
-import { cleanText, setTextMeta, TEXT_LIMITS } from './core/texts.js?v=226';
-import { arcIconMarkup } from './render/arcglyphs.js?v=226';
-import { printScore } from './render/pdfprint.js?v=226';
-import { createAudioEngine } from './midi/audio.js?v=226';
-import { createSequencer } from './midi/sequencer.js?v=226';
-import { importSmfProgressive } from './midi/smf.js?v=226';
-import { exportSmf } from './midi/exportsmf.js?v=226';
+} from './core/score.js?v=227';
+import { ORIENTATIONS } from './core/arcs.js?v=227';
+import { CHORD_QUALITIES } from './core/chords.js?v=227';
+import { cleanText, setTextMeta, TEXT_LIMITS } from './core/texts.js?v=227';
+import { arcIconMarkup } from './render/arcglyphs.js?v=227';
+import { printScore } from './render/pdfprint.js?v=227';
+import { createAudioEngine } from './midi/audio.js?v=227';
+import { createSequencer } from './midi/sequencer.js?v=227';
+import { importSmfProgressive } from './midi/smf.js?v=227';
+import { exportSmf } from './midi/exportsmf.js?v=227';
 
 const VERSION = 10;
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') ?? 'dev';
@@ -30,6 +30,8 @@ const demoId = new URLSearchParams(location.search).get('demo');
 
 const svg = document.getElementById('score');
 const status = document.getElementById('status');
+// v227 : filtres d'affichage (menu « Vue ▾ »), état de session non sauvegardé.
+const layerVisibility = { chords: true, rest: true };
 const playBtn = document.getElementById('play');
 const pagePrevBtn = document.getElementById('page-prev');
 const pageNextBtn = document.getElementById('page-next');
@@ -271,8 +273,51 @@ commentBtn.setAttribute('role', 'menuitem');
 commentBtn.title = 'Poser un commentaire libre sur la page';
 commentBtn.textContent = 'Commentaire';
 textMenu.popup.append(titleField, authorField, commentBtn);
+// v227 : menu « Vue ▾ », deux filtres indépendants pour copier/coller les
+// accords ou le reste sans se gêner. État local, jamais dans le score.
+const viewMenu = createIoMenu('view', 'Vue');
+viewMenu.trigger.title = 'Afficher ou masquer les accords, ou les notes, fins, arcs et SOE';
+toolbar.insertBefore(viewMenu.wrap, textSep);
+viewMenu.popup.classList.add('view-menu');
+const chordsVisible = document.createElement('input');
+chordsVisible.id = 'view-chords';
+chordsVisible.type = 'checkbox';
+chordsVisible.checked = true;
+const restVisible = document.createElement('input');
+restVisible.id = 'view-rest';
+restVisible.type = 'checkbox';
+restVisible.checked = true;
+const chordsVisibleLabel = document.createElement('label');
+chordsVisibleLabel.className = 'field view-field';
+chordsVisibleLabel.append(chordsVisible, 'Accords');
+const restVisibleLabel = document.createElement('label');
+restVisibleLabel.className = 'field view-field';
+restVisibleLabel.append(restVisible, 'Notes, fins, arcs et SOE');
+viewMenu.popup.append(chordsVisibleLabel, restVisibleLabel);
+function applyLayerVisibility() {
+  svg.classList.toggle('hide-chords', !layerVisibility.chords);
+  svg.classList.toggle('hide-rest', !layerVisibility.rest);
+  if (!layerVisibility.chords) {
+    if (editor.chordTool) editor.setChordTool(false);
+    setChordMenuOpen(false);
+  }
+  if (!layerVisibility.rest) {
+    if (editor.endTool) editor.setEndTool(false);
+    if (editor.arcTool) editor.setArcTool(false);
+  }
+  editor.refreshView();
+  updateStatus();
+}
+chordsVisible.addEventListener('change', () => {
+  layerVisibility.chords = chordsVisible.checked;
+  applyLayerVisibility();
+});
+restVisible.addEventListener('change', () => {
+  layerVisibility.rest = restVisible.checked;
+  applyLayerVisibility();
+});
 // Un seul pop-up ouvert à la fois ; fermeture au clic extérieur ou à Échap.
-const ioMenus = [importMenu, exportMenu, textMenu];
+const ioMenus = [importMenu, exportMenu, textMenu, viewMenu];
 function closeIoMenus(restoreFocus = false) {
   for (const m of ioMenus) {
     const wasOpen = !m.popup.hidden;
@@ -481,7 +526,11 @@ let mixer = null;
 
 // L'état de vue n'appartient ni au score ni à l'annulation : il vient du
 // mixer. Le renderer reçoit toujours les pistes actuellement affichées.
-const scoreView = () => mixer?.view() ?? {};
+const scoreView = () => ({
+  ...(mixer?.view() ?? {}),
+  showChords: layerVisibility.chords,
+  showRest: layerVisibility.rest
+});
 const viewGeom = () => scoreView().geometry
   ?? layoutInfo({ ...scoreView(), layoutId: score.layout ?? 'landscape' }, score);
 const pageStep = () => viewGeom().pageHeight ?? PAGE_STEP;
@@ -651,7 +700,10 @@ function updateStatus() {
     + (editor.chordTool ? ` · outil accord ${editor.chordQuality}` : '')
     + (editor.commentTool ? ' · outil commentaire' : '')
     + (mixer?.mode && mixer.mode !== 'score' ? ` · vue ${mixer.mode}` : '')
-    + (score.layout === 'portrait' ? ' · vue portrait' : '') + ` · v${APP_VERSION} · schéma v${VERSION}`;
+    + (score.layout === 'portrait' ? ' · vue portrait' : '')
+    + (!layerVisibility.chords ? ' · accords masqués' : '')
+    + (!layerVisibility.rest ? ' · notes masquées' : '')
+    + ` · v${APP_VERSION} · schéma v${VERSION}`;
   syncArcMenu();
   syncChordMenu();
   syncTextMenu();
@@ -859,6 +911,7 @@ zoomOutBtn.addEventListener('click', () => zoom.zoomBy(1 / BUTTON_STEP));
 zoomInBtn.addEventListener('click', () => zoom.zoomBy(BUTTON_STEP));
 zoomLevelBtn.addEventListener('click', () => zoom.reset());
 function toggleEndTool() {
+  if (!layerVisibility.rest) return; // v227 : calques inertes quand masqués
   const on = !editor.endTool;
   editor.setEndTool(on);
   endBtn.classList.toggle('active', on);
@@ -867,6 +920,7 @@ function toggleEndTool() {
   updateStatus();
 }
 function toggleArcTool(fromButton = false) {
+  if (!layerVisibility.rest) return; // v227 : calques inertes quand masqués
   if (fromButton && !arcMenu.hidden) {
     setArcMenuOpen(false, true);
   } else if (editor.arcTool) {
@@ -889,6 +943,12 @@ function openChordPalette() {
 }
 chordToolBtn.addEventListener('click', event => {
   event.stopPropagation();
+  // v227 : réafficher les accords avant d'armer l'outil s'ils étaient masqués.
+  if (!layerVisibility.chords) {
+    layerVisibility.chords = true;
+    chordsVisible.checked = true;
+    applyLayerVisibility();
+  }
   openChordPalette();
 });
 chordMenu.addEventListener('click', event => {
@@ -1063,7 +1123,7 @@ function renderInitial() {
 
 // Point d'accès pour les tests automatisés.
 window.__bigram = {
-  score, renderer, editor, audio, sequencer, zoom, mixer,
+  score, renderer, editor, audio, sequencer, zoom, mixer, layerVisibility,
   view: scoreView
 };
 
@@ -1105,7 +1165,7 @@ const demoFixture = demoFixtures[demoId];
 if (demoFixture) {
   (async () => {
     try {
-      const response = await fetch(`${demoFixture.file}?v=226`);
+      const response = await fetch(`${demoFixture.file}?v=227`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       // L'import est découpé : le statut affiche l'avancement avant même que

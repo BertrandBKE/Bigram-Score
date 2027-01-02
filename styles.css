@@ -120,6 +120,14 @@ button.active {
 }
 .chord-menu-handle::after { content: '⠿'; opacity: .7; font-size: 13px; }
 .chord-menu[hidden] { display: none; }
+/* v227 : filtres d'affichage « Vue ▾ », écran uniquement (PDF inchangé). */
+#score.hide-chords #chords { display: none; }
+#score.hide-rest :is(#notes, #ends, #arcs, #octave-spans, #ghost-notes, #arc-draft) { display: none; }
+.view-menu { min-width: 210px; }
+.view-menu .field { color: var(--text); cursor: pointer; }
+.view-menu .field input[type="checkbox"] {
+  width: auto; padding: 0; accent-color: var(--accent); cursor: pointer;
+}
 .chord-menu button {
   display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
   min-width: 34px; padding: 5px 4px; border-radius: 7px;

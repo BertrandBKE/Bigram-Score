@@ -6,19 +6,19 @@ import {
   trackIndexInLayout, trackIdAtSystem, flowBeat, coupledBeat,
   isBlack, rankOf, octaveName, displayTime, measureNumber, subdivisionNumber,
   CURSOR_LINE
-} from '../core/geometry.js?v=226';
+} from '../core/geometry.js?v=227';
 
-import { SYMBOLS } from './symbols.js?v=226';
-import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=226';
-import { arcMarkup } from './arcglyphs.js?v=226';
-import { arcStorageSpec } from '../core/arcs.js?v=226';
+import { SYMBOLS } from './symbols.js?v=227';
+import { measureAt, tempoAt, scorePageCount, clampTempo, formatBpm } from '../core/score.js?v=227';
+import { arcMarkup } from './arcglyphs.js?v=227';
+import { arcStorageSpec } from '../core/arcs.js?v=227';
 import {
   CHORD_DEFS, chordGlyphId, CHORD_TOTAL_WIDTH, CHORD_HALF_HEIGHT
-} from './chordglyphs.js?v=226';
+} from './chordglyphs.js?v=227';
 import {
   TITLE_Y, AUTHOR_Y, COMMENT_LINE, COMMENT_MARGIN,
   cleanText, escapeXml, commentLines, commentBlockSize, textRightEdge
-} from '../core/texts.js?v=226';
+} from '../core/texts.js?v=227';
 
 const X_END = GRID.x0 + (GRID.beats - 1) * GRID.beat;
 const xEndFor = spec => GRID.x0 + (spec.beatsPerLine - 1) * GRID.beat;
@@ -957,6 +957,10 @@ export function createRenderer(svg) {
       // Accepte un Set de clés, le retour de editor.selection ({notes, ends, ...}),
       // un tableau de clés, ou l'ancien appel avec un simple id de note.
       const selected = selectedFor(selection);
+      // v227 : filtres d'affichage de session (classe sur #score, jamais sur
+      // les calques : l'impression clone les calques sans cette classe).
+      svg.classList.toggle('hide-chords', view.showChords === false);
+      svg.classList.toggle('hide-rest', view.showRest === false);
       const trackIds = view.visibleTracks?.length
         ? [...view.visibleTracks]
         : (score.tracks ?? DEFAULT_SCORE.tracks).map(t => t.id);

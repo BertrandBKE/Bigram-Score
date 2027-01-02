@@ -2,7 +2,7 @@
 // Tout est additif et optionnel : un score sans texte garde exactement le même
 // JSON qu'en v224, et le schéma reste v10. Les positions des commentaires sont
 // en coordonnées de page (indépendantes du transform de la grille).
-import { GRID, LAYOUTS, layoutSpec, noteX } from './geometry.js?v=226';
+import { GRID, LAYOUTS, layoutSpec, noteX } from './geometry.js?v=227';
 
 export const TITLE_Y = 27;
 export const AUTHOR_Y = 45;

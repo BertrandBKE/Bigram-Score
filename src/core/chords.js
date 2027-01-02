@@ -8,8 +8,8 @@
 import {
   validTrackId, trackView, snapToSubdivision, clampNoteMidi,
   scoreSpec, scoreLimit, resolveArcBeat
-} from './score.js?v=226';
-import { flowCap } from './geometry.js?v=226';
+} from './score.js?v=227';
+import { flowCap } from './geometry.js?v=227';
 
 export const CHORD_QUALITIES = Object.freeze([
   { id: 'sus', label: 'sus', color: '#a3a3a3' },

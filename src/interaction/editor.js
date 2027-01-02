@@ -6,7 +6,7 @@ import {
   trackIdAtSystem, flowBeat,
   systemBoundaryBeat, systemNoteBounds, timeAt, resolveBeat, octaveShiftAt,
   systemShiftY, systemTopY, spanOwner, layoutSpec as textLayoutSpec
-} from '../core/geometry.js?v=226';
+} from '../core/geometry.js?v=227';
 import {
   addNote, removeNote, cloneScore, restoreScore, serialize, parse,
   measureAt, setMeasure, removeMeasure, setEndBeat, activeNoteAt, lastNoteOnLineBefore, snapBeat, snapToSubdivision, resolveArcBeat,
@@ -15,26 +15,26 @@ import {
   resizeOctaveSpan, trackView, trackSound, trackLaMidi, trackRegister, validTrackId,
   clampEndBeats, tempoAt, measureStartBeat, setTempoMark, removeTempoMark, formatBpm,
   DEFAULT_VELOCITY
-} from '../core/score.js?v=226';
+} from '../core/score.js?v=227';
 import {
   createArc, removeArc, cloneArcs, arcConflict, arcContains, defaultArcGeometry,
   endpointArcGeometry, applyDefaultNumberOffset, sameArcSystem, isCentered,
   innermostArc, validDivision, validOrientation, systemAtY, snapToArc,
   arcDivisionPoints, arcSegments, syncArcSegments, setArcOrientation,
   arcStorageSpec, trackArcSpec
-} from '../core/arcs.js?v=226';
+} from '../core/arcs.js?v=227';
 import {
   arcNumberBase, arcSegmentSelectionGeometry
-} from '../render/arcglyphs.js?v=226';
-import { regenerateRegionArcs } from '../midi/arcDetection.js?v=226';
+} from '../render/arcglyphs.js?v=227';
+import { regenerateRegionArcs } from '../midi/arcDetection.js?v=227';
 import { createChord, removeChord, setChordQuality, moveChord, validChordQuality,
-  DEFAULT_CHORD_QUALITY } from '../core/chords.js?v=226';
+  DEFAULT_CHORD_QUALITY } from '../core/chords.js?v=227';
 import {
   TITLE_Y, AUTHOR_Y, TITLE_FONT, AUTHOR_FONT, COMMENT_FONT, COMMENT_LINE,
   COMMENT_MARGIN, TEXT_LIMITS,
   cleanText, commentLines, setTextMeta, createComment, removeComment,
   setCommentText, moveComment, clampCommentPosition, textRightEdge
-} from '../core/texts.js?v=226';
+} from '../core/texts.js?v=227';
 
 // Plusieurs éditeurs peuvent vivre sur la même page (tests, futurs panneaux) :
 // les raccourcis globaux ne s'adressent qu'au dernier éditeur utilisé.
@@ -113,6 +113,14 @@ export function createEditor({
   const activeTrack = () => validTrackId(score, score.activeTrackId ?? 1);
   const localScore = () => trackView(score, activeTrack());
   const trackColor = id => (score.tracks ?? []).find(t => t.id === id)?.color ?? '#000000';
+  // v227 : les calques masqués par « Vue ▾ » sont inertes pour la sélection,
+  // l'édition et le presse-papiers.
+  const showChords = () => view?.().showChords !== false;
+  const showRest = () => view?.().showRest !== false;
+  const visibleKey = key => key.startsWith('c:') ? showChords()
+    : (key.startsWith('n:') || key.startsWith('e:')
+        || key.startsWith('a:') || key.startsWith('s:')) ? showRest()
+      : true;
 
   // DNRKMFYSPLWT : initiales uniques des douze noms, dérivées de NOTE_NAMES.
   const NOTE_KEY_RANK = Object.freeze(Object.fromEntries(
@@ -219,7 +227,7 @@ export function createEditor({
 
   function selectedIds(prefix) {
     return [...selected]
-      .filter(key => key.startsWith(prefix))
+      .filter(key => key.startsWith(prefix) && visibleKey(key))
       .map(key => Number(key.slice(2)))
       .filter(id => prefix === 'a:'
         ? (score.arcs ?? []).some(a => a.id === id)
@@ -261,6 +269,7 @@ export function createEditor({
   function pruneSelection() {
     const track = activeTrack();
     for (const key of [...selected]) {
+      if (!visibleKey(key)) { selected.delete(key); continue; }
       if (key.startsWith('m:')) continue; // libellé de mesure
       if (key.startsWith('t:')) {
         const beat = Number(key.slice(2));
@@ -364,16 +373,20 @@ export function createEditor({
       refresh();
       return 0;
     }
-    const notes = score.notes.filter(n => (n.trackId ?? 1) === track);
-    const arcs = (score.arcs ?? []).filter(a => (a.trackId ?? 1) === track);
+    const notes = showRest()
+      ? score.notes.filter(n => (n.trackId ?? 1) === track) : [];
+    const arcs = showRest()
+      ? (score.arcs ?? []).filter(a => (a.trackId ?? 1) === track) : [];
     selectOnly();
     for (const note of notes) {
       selected.add(noteKey(note.id));
       if (Number.isFinite(note.endBeat)) selected.add(endKey(note.id));
     }
     for (const arc of arcs) selected.add(`a:${arc.id}`);
-    for (const chord of (score.chords ?? []).filter(c => (c.trackId ?? 1) === track)) {
-      selected.add(chordKey(chord.id));
+    if (showChords()) {
+      for (const chord of (score.chords ?? []).filter(c => (c.trackId ?? 1) === track)) {
+        selected.add(chordKey(chord.id));
+      }
     }
     clearHover();
     refresh();
@@ -628,7 +641,7 @@ export function createEditor({
       return;
     }
     const candidate = candidateAt(event);
-    if (!candidate) { refresh(); return; }
+    if (!candidate || !showRest()) { refresh(); return; }
     checkpoint();
     const note = addNote(score, candidate.midi, candidate.beat);
     preview(note.midi,
@@ -1061,19 +1074,19 @@ export function createEditor({
 
   // --- Copie / coupe / collage -------------------------------------------
   function copySelection(withChords = true) {
-    const notes = selectedIds('n:').map(id => {
+    const notes = showRest() ? selectedIds('n:').map(id => {
       const note = score.notes.find(n => n.id === id);
       return note ? {
         id, midi: note.midi, beat: note.beat,
         endBeat: Number.isFinite(note.endBeat) ? note.endBeat : null,
         velocity: note.velocity ?? DEFAULT_VELOCITY
       } : null;
-    }).filter(Boolean);
-    const arcs = selectedIds('a:').map(id => {
+    }).filter(Boolean) : [];
+    const arcs = showRest() ? selectedIds('a:').map(id => {
       const arc = (score.arcs ?? []).find(a => a.id === id);
       return arc ? cloneArcs([arc])[0] : null;
-    }).filter(Boolean);
-    const chords = withChords ? selectedIds('c:').map(id => {
+    }).filter(Boolean) : [];
+    const chords = withChords && showChords() ? selectedIds('c:').map(id => {
       const chord = (score.chords ?? []).find(c => c.id === id);
       return chord ? {
         id, beat: chord.beat, midi: chord.midi, quality: chord.quality
@@ -1092,8 +1105,20 @@ export function createEditor({
   function pasteData(data, targetBeat, doCheckpoint = true, skipConflicts = false) {
     const spec = specOf(geometry());
     if (!data) return null;
+    // v227 : un presse-papiers mixte ne colle que les catégories visibles ;
+    // l'ancre est recalculée sur les éléments réellement collés.
+    const filtered = {
+      notes: showRest() ? (data.notes ?? []) : [],
+      arcs: showRest() ? (data.arcs ?? []) : [],
+      chords: showChords() ? (data.chords ?? []) : []
+    };
+    if (!filtered.notes.length && !filtered.arcs.length && !filtered.chords.length) return null;
+    const anchor = Math.min(
+      ...filtered.notes.map(n => n.beat),
+      ...filtered.arcs.map(a => a.startBeat),
+      ...filtered.chords.map(c => c.beat));
     if (doCheckpoint) checkpoint();
-    const delta = (Number(targetBeat) || 0) - data.anchor;
+    const delta = (Number(targetBeat) || 0) - anchor;
     const forward = delta >= 0;
     // La barre de fin de ligne n'est jamais une position de note. En avançant
     // on passe au système suivant ; en reculant on reste sur la dernière
@@ -1104,12 +1129,12 @@ export function createEditor({
       return resolveBeat(raw, forward ? raw - 1e-6 : raw + 1e-6, sub,
         editWriteLimit(raw), spec);
     };
-    const sourceArcIds = new Set(data.arcs.map(a => a.id));
+    const sourceArcIds = new Set(filtered.arcs.map(a => a.id));
     const noteIds = new Map();
     const keys = [];
     score.__pasting = true;
 
-    for (const item of data.notes) {
+    for (const item of filtered.notes) {
       // Le drapeau évite le re-snap : les écarts relatifs du groupe sont
       // préservés, y compris dans un arc à division fine.
       const beat = wrapBeat(item.beat + delta);
@@ -1125,7 +1150,7 @@ export function createEditor({
     }
 
     const chordIds = new Map();
-    for (const item of data.chords ?? []) {
+    for (const item of filtered.chords) {
       const chord = createChord(score, {
         beat: wrapBeat(item.beat + delta),
         midi: item.midi, quality: item.quality, trackId: activeTrack()
@@ -1134,7 +1159,7 @@ export function createEditor({
       keys.push(chordKey(chord.id));
     }
 
-    const created = data.arcs.map(item => {
+    const created = filtered.arcs.map(item => {
       const startBeat = wrapBeat(item.startBeat + delta);
       let endBeat = wrapBeat(item.endBeat + delta);
       if (!(endBeat > startBeat)) {
@@ -1232,6 +1257,7 @@ export function createEditor({
   }
 
   function cutSelection() {
+    pruneSelection();
     const data = copySelection();
     if (!data) return false;
     checkpoint();
@@ -1909,6 +1935,7 @@ export function createEditor({
 
     // Outil « arc » : appuyer au début, glisser jusqu'à la fin, relâcher.
     if (arcTool) {
+      if (!showRest()) return;
       event.preventDefault();
       const g = geometry();
       const spec = specOf(g);
@@ -1951,6 +1978,7 @@ export function createEditor({
     // centré sur la rangée de hauteur pointée. L'outil reste armé ; cliquer un
     // accord existant le sélectionne / le déplace normalement.
     if (chordTool && chordId == null) {
+      if (!showChords()) return;
       event.preventDefault();
       const candidate = candidateAt(event);
       if (!candidate) return;
@@ -1972,6 +2000,7 @@ export function createEditor({
     // gestes de sélection (Maj, Alt) restent disponibles : activer l'outil ne
     // doit jamais empêcher de sélectionner ni de glisser ce qui est dessus.
     if (endTool) {
+      if (!showRest()) return;
       event.preventDefault();
       const selectableHit = noteId != null || endId != null || arcId != null
         || chordId != null || spanTarget != null || event.shiftKey || altActive(event);
@@ -2677,7 +2706,8 @@ export function createEditor({
         const y2 = Math.max(box.y1, box.y2);
         const inside = (x, y) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
         const track = activeTrack();
-        for (const note of score.notes.filter(n => (n.trackId ?? 1) === track)) {
+        for (const note of (showRest()
+          ? score.notes.filter(n => (n.trackId ?? 1) === track) : [])) {
           const { page, system, time } = project(note.beat, note.trackId ?? 1);
           const g = geometry();
           const shift = page * flowPageStep();
@@ -2696,11 +2726,13 @@ export function createEditor({
             }
           }
         }
-        for (const arc of (score.arcs ?? []).filter(a => (a.trackId ?? 1) === track)) {
+        for (const arc of (showRest()
+          ? (score.arcs ?? []).filter(a => (a.trackId ?? 1) === track) : [])) {
           if (arcHitsBox(arc, x1, y1, x2, y2)) selected.add(`a:${arc.id}`);
         }
         const cg = geometry();
-        for (const chord of (score.chords ?? []).filter(c => (c.trackId ?? 1) === track)) {
+        for (const chord of (showChords()
+          ? (score.chords ?? []).filter(c => (c.trackId ?? 1) === track) : [])) {
           const { page, system, time } = project(chord.beat, chord.trackId ?? 1);
           const shift = page * flowPageStep();
           if (inside(noteX(time), noteY(chord.midi, system,
@@ -3241,7 +3273,7 @@ export function createEditor({
   });
 
   function insert(midi, beat, trackId = null) {
-    if (!Number.isFinite(midi) || midi < 0 || midi > 127) return null;
+    if (!showRest() || !Number.isFinite(midi) || midi < 0 || midi > 127) return null;
     checkpoint();
     const note = addNote(score, midi, beat, null, trackId);
     selectOnly(noteKey(note.id));
